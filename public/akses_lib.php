@@ -18,7 +18,6 @@ const AKTIF_KE_KODE = [
     'lapkun'        => 'web_lap_kunjungan',
     'absensi'       => 'web_absensi',
     'lap_absensi'   => 'web_lap_absensi',
-    'upload'        => 'web_upload',
     'belum_bayar'   => 'web_belum_bayar',
     'karyawan'      => 'web_karyawan',
     'pengguna'      => 'web_pengguna',
@@ -34,6 +33,9 @@ const AKTIF_KE_KODE = [
     'laptelepon'    => 'web_lap_telepon',
     'target'        => 'web_target_ao',
     'laptarget'     => 'web_lap_target',
+    'upload'        => 'web_upload',
+    'upload_nominatif'        => 'web_upload_nominatif',
+    'upload_tabungan'        => 'web_upload_tabungan',
 ];
 
 function akses_kode_aktif(string $active): string

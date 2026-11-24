@@ -13,12 +13,12 @@ page_head('Laporan kunjungan', 'lapkun');
     #tblLap td.wrap { white-space: normal; min-width: 220px; text-align: left; }
     #tblLap td.num, #tblLap th.num { text-align: right; }
     .filter { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; }
-    @media print {
-        .top, .no-print, .dataTables_filter, .dataTables_length, .dataTables_paginate, .dataTables_info { display: none !important; }
-        main { padding: 0; }
-        .card { border: 0; padding: 0; }
-        #tblLap td { white-space: normal; }
-    }
+    #mapModal { position: fixed; inset: 0; background: rgba(0,0,0,.55); display: none; align-items: center; justify-content: center; z-index: 1000; padding: 12px; }
+    #mapModal.open { display: flex; }
+    #mapModal .box { background: #fff; border-radius: 10px; width: 100%; max-width: 760px; max-height: 100%; display: flex; flex-direction: column; overflow: hidden; }
+    #mapModal .hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 14px; border-bottom: 1px solid #d6dedb; }
+    #mapModal iframe { border: 0; width: 100%; height: 420px; max-height: 60vh; display: block; }
+    #mapModal .ft { padding: 10px 14px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; border-top: 1px solid #d6dedb; }
 </style>
 
 <div>
@@ -28,7 +28,7 @@ page_head('Laporan kunjungan', 'lapkun');
 
 <div id="msg" aria-live="polite"></div>
 
-<form id="fLap" class="card filter no-print">
+<form id="fLap" class="card filter">
     <label class="f">Dari tanggal<input type="date" name="tgl1" required></label>
     <label class="f">Sampai tanggal<input type="date" name="tgl2" required></label>
     <?php if ($staff !== 'ao'): ?>
@@ -44,25 +44,41 @@ page_head('Laporan kunjungan', 'lapkun');
     <div class="card kpi"><div class="muted">Jumlah kunjungan</div><div class="v" id="kKunjungan">–</div></div>
     <div class="card kpi"><div class="muted">Debitur dikunjungi</div><div class="v" id="kDebitur">–</div><div class="n">rekening berbeda</div></div>
     <div class="card kpi"><div class="muted">Ada komitmen bayar</div><div class="v" id="kKomit">–</div><div class="n">kunjungan dengan tanggal komitmen</div></div>
-    <div class="card kpi"><div class="muted">Bakidebet dikunjungi</div><div class="v" id="kBaki">–</div><div class="n">Rp, tiap debitur dihitung sekali</div></div>
 </div>
 
 <div class="card">
-    <div class="no-print" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-bottom:8px">
-        <button type="button" class="btn" id="csv" disabled>Unduh CSV</button>
-        <button type="button" class="btn" id="cetak" disabled>Cetak</button>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-bottom:8px">
+        <button type="button" class="btn" id="xlsx" disabled>Unduh Excel</button>
+        <button type="button" class="btn" id="pdf" disabled>Unduh PDF</button>
     </div>
     <div class="scroll">
         <table id="tblLap" class="tl" style="width:100%">
             <thead>
                 <tr>
                     <th>Debitur</th><th>Waktu</th><th>AO</th><th>Kolek</th>
-                    <th class="num">Bakidebet</th><th class="num">Tunggakan</th><th>Hasil kunjungan</th><th>Komitmen bayar</th><th>Foto</th>
+                    <th>Hasil kunjungan</th><th>Komitmen bayar</th><th>Foto</th><th>Lokasi</th>
                 </tr>
             </thead>
         </table>
     </div>
-    <div class="muted" style="margin-top:8px">Semua angka dalam Rupiah. Tunggakan = pokok + bunga. Bakidebet dan kolek diambil dari data kredit terbaru.</div>
+    <div class="muted" style="margin-top:8px">Kolek diambil dari data kredit terbaru.</div>
+</div>
+
+<div id="mapModal" role="dialog" aria-modal="true" aria-labelledby="mapJudul">
+    <div class="box">
+        <div class="hd">
+            <div>
+                <b id="mapJudul">Lokasi kunjungan</b><br>
+                <span class="muted" id="mapSub"></span>
+            </div>
+            <button type="button" class="btn" id="mapTutup">Tutup</button>
+        </div>
+        <iframe id="mapFrame" title="Peta lokasi kunjungan" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+        <div class="ft">
+            <span id="mapKoor" class="muted"></span>
+            <a id="mapBuka" href="#" target="_blank" rel="noopener">Buka di Google Maps</a>
+        </div>
+    </div>
 </div>
 
 <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
@@ -76,8 +92,9 @@ page_head('Laporan kunjungan', 'lapkun');
             form = document.getElementById('fLap'),
             msgBox = document.getElementById('msg'),
             btnTampil = document.getElementById('tampil'),
-            btnCsv = document.getElementById('csv'),
-            btnCetak = document.getElementById('cetak'),
+            btnXlsx = document.getElementById('xlsx'),
+            btnPdf = document.getElementById('pdf'),
+            paramKini = null,
             rowsKini = [],
             seq = 0;
 
@@ -118,6 +135,52 @@ page_head('Laporan kunjungan', 'lapkun');
             return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
         }
 
+        // ---------- koordinat lokasi ----------
+        // Nama kolom di respons API belum pasti, jadi beberapa kemungkinan dicoba; juga format gabungan "lat,lng".
+        function koordinat(r) {
+            var la = null, lo = null;
+            ['latitude', 'lattitude', 'lat'].forEach(function(k) { if (la === null && r[k] != null && r[k] !== '') la = r[k]; });
+            ['longitude', 'longtitude', 'lng', 'lon', 'long'].forEach(function(k) { if (lo === null && r[k] != null && r[k] !== '') lo = r[k]; });
+            if (la === null || lo === null) {
+                var g = r.lokasi || r.location || r.koordinat || '';
+                var m = /^\s*(-?\d+(?:[.,]\d+)?)\s*[,;\s]\s*(-?\d+(?:[.,]\d+)?)\s*$/.exec(String(g));
+                if (m) { la = m[1]; lo = m[2]; }
+            }
+            if (la === null || lo === null) return null;
+            la = parseFloat(String(la).replace(',', '.'));
+            lo = parseFloat(String(lo).replace(',', '.'));
+            if (!isFinite(la) || !isFinite(lo) || Math.abs(la) > 90 || Math.abs(lo) > 180) return null;
+            if (la === 0 && lo === 0) return null;
+            return { lat: la, lng: lo };
+        }
+
+        // ---------- peta ----------
+        var mapModal = document.getElementById('mapModal'),
+            mapFrame = document.getElementById('mapFrame');
+
+        function bukaPeta(c, nama, wkt) {
+            var q = c.lat.toFixed(6) + ',' + c.lng.toFixed(6);
+            document.getElementById('mapJudul').textContent = nama || 'Lokasi kunjungan';
+            document.getElementById('mapSub').textContent = wkt || '';
+            document.getElementById('mapKoor').textContent = 'Koordinat: ' + q;
+            document.getElementById('mapBuka').href = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q);
+            mapFrame.src = 'https://maps.google.com/maps?q=' + encodeURIComponent(q) + '&z=17&output=embed';
+            mapModal.classList.add('open');
+        }
+
+        function tutupPeta() {
+            mapModal.classList.remove('open');
+            mapFrame.src = 'about:blank';
+        }
+        document.getElementById('mapTutup').addEventListener('click', tutupPeta);
+        mapModal.addEventListener('click', function(e) { if (e.target === mapModal) tutupPeta(); });
+        document.addEventListener('keydown', function(e) { if (e.key === 'Escape') tutupPeta(); });
+        $('#tblLap').on('click', '.btn-lokasi', function() {
+            var row = table.row($(this).closest('tr')).data();
+            var c = row && koordinat(row);
+            if (c) bukaPeta(c, row.nama, waktu(row.waktu) + (row.nmuser ? ' · ' + row.nmuser : ''));
+        });
+
         // ---------- tabel ----------
         $.fn.dataTable.ext.errMode = 'none';
         var table = $('#tblLap').DataTable({
@@ -156,21 +219,6 @@ page_head('Laporan kunjungan', 'lapkun');
                     }
                 },
                 {
-                    data: 'baki',
-                    className: 'num',
-                    render: function(d, t) {
-                        return t === 'display' ? rp(d) : (Number(d) || 0);
-                    }
-                },
-                {
-                    data: null,
-                    className: 'num',
-                    render: function(d, t, r) {
-                        var v = (Number(r.tungPokok) || 0) + (Number(r.tungBung) || 0);
-                        return t === 'display' ? rp(v) : v;
-                    }
-                },
-                {
                     data: 'keterangan',
                     className: 'wrap',
                     render: function(d) {
@@ -188,10 +236,22 @@ page_head('Laporan kunjungan', 'lapkun');
                     data: 'gambar',
                     orderable: false,
                     render: function(d, t) {
-                        // hanya foto yang diunggah lewat halaman ini (disimpan di hosting) yang bisa dibuka
-                        var ok = /^kunjungan\/\d{6}\/[a-f0-9]{24}\.jpg$/.test(d || '');
+                        // hanya foto yang diunggah lewat kunjungan.php (disimpan di hosting) yang bisa dibuka; pola HARUS sama dengan FOTO_POLA_JALUR di foto_lib.php
+                        var ok = /^\d{6}\/u\d{1,5}_[a-f0-9]{16}\.jpg$/.test(d || '');
                         if (t !== 'display') return ok ? 'ada' : '';
-                        return ok ? '<a href="foto.php?f=' + encodeURIComponent(d) + '" target="_blank" rel="noopener">Lihat</a>' : '<span class="muted">–</span>';
+                        if (!ok) return '<span class="muted">–</span>';
+                        var u = 'foto.php?f=' + encodeURIComponent(d);
+                        return '<a href="' + u + '" target="_blank" rel="noopener"><img src="' + u + '" alt="Foto kunjungan" loading="lazy" ' +
+                               'style="width:72px;height:54px;object-fit:cover;border-radius:6px;border:1px solid #d6dedb;display:block"></a>';
+                    }
+                },
+                {
+                    data: null,
+                    orderable: false,
+                    render: function(d, t, r) {
+                        var c = koordinat(r);
+                        if (t !== 'display') return c ? 'ada' : '';
+                        return c ? '<button type="button" class="btn btn-lokasi">Lihat peta</button>' : '<span class="muted">–</span>';
                     }
                 }
             ]
@@ -200,19 +260,16 @@ page_head('Laporan kunjungan', 'lapkun');
         // ---------- ringkasan ----------
         function ringkas(rows) {
             var uniq = {},
-                komit = 0,
-                baki = 0;
+                komit = 0;
             rows.forEach(function(r) {
                 if (r.tglKomit && r.tglKomit !== '-') komit++;
                 if (!uniq[r.rekening]) {
                     uniq[r.rekening] = 1;
-                    baki += Number(r.baki) || 0;
                 }
             });
             document.getElementById('kKunjungan').textContent = rpFmt.format(rows.length);
             document.getElementById('kDebitur').textContent = rpFmt.format(Object.keys(uniq).length);
             document.getElementById('kKomit').textContent = rpFmt.format(komit);
-            document.getElementById('kBaki').textContent = 'Rp ' + rp(baki);
         }
 
         // ---------- muat data ----------
@@ -262,7 +319,12 @@ page_head('Laporan kunjungan', 'lapkun');
                     rowsKini = d.rows || [];
                     table.clear().rows.add(rowsKini).draw();
                     ringkas(rowsKini);
-                    btnCsv.disabled = btnCetak.disabled = !rowsKini.length;
+                    paramKini = {
+                        tgl1: tgl1,
+                        tgl2: tgl2,
+                        id_user: ao && ao.value ? ao.value : ''
+                    };
+                    btnXlsx.disabled = btnPdf.disabled = !rowsKini.length;
                     var namaAo = ao && ao.value ? ao.options[ao.selectedIndex].text : (IS_AO ? 'kunjungan Anda' : 'semua AO');
                     document.getElementById('periodeTeks').textContent = 'Periode ' + tgl(tgl1) + ' – ' + tgl(tgl2) + ' · ' + namaAo;
                     if (!rowsKini.length) msg(true, 'Tidak ada kunjungan pada periode ini.');
@@ -326,38 +388,29 @@ page_head('Laporan kunjungan', 'lapkun');
             load(true);
         });
 
-        // ---------- unduh CSV (pemisah ; supaya terbuka benar di Excel berbahasa Indonesia) ----------
-        btnCsv.addEventListener('click', function() {
-            function c(v) {
-                return '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
-            }
-            var judul = ['Waktu', 'Rekening', 'Nama', 'Alamat', 'AO', 'Kolek', 'Plafon', 'Bakidebet', 'Tunggakan pokok', 'Tunggakan bunga', 'Hasil kunjungan', 'Tgl komitmen'];
-            var baris = rowsKini.map(function(r) {
-                return [r.waktu, r.rekening, r.nama, r.alamat, r.nmuser, r.kolek, r.plafon, r.baki, r.tungPokok, r.tungBung, r.keterangan, r.tglKomit === '-' ? '' : r.tglKomit].map(c).join(';');
+        // ---------- ekspor di server (api/export_lap_kunjungan.php): Excel asli dan PDF dengan foto ----------
+        // Memakai rentang/AO dari data yang sedang tampil (bukan isi form yang mungkin sudah diubah tapi belum ditampilkan).
+        function ekspor(format) {
+            if (!paramKini) return;
+            var p = new URLSearchParams({
+                format: format,
+                tgl1: paramKini.tgl1,
+                tgl2: paramKini.tgl2
             });
-            var blob = new Blob(['\ufeff' + [judul.map(c).join(';')].concat(baris).join('\r\n')], {
-                type: 'text/csv;charset=utf-8'
-            });
+            if (paramKini.id_user) p.set('id_user', paramKini.id_user);
             var a = document.createElement('a');
-            a.href = URL.createObjectURL(blob);
-            a.download = 'laporan-kunjungan_' + form.elements.tgl1.value + '_' + form.elements.tgl2.value + '.csv';
+            a.href = 'api/export_lap_kunjungan.php?' + p.toString();
+            a.target = '_blank';
+            a.rel = 'noopener';
             document.body.appendChild(a);
             a.click();
-            setTimeout(function() {
-                URL.revokeObjectURL(a.href);
-                a.remove();
-            }, 500);
+            a.remove();
+        }
+        btnXlsx.addEventListener('click', function() {
+            ekspor('xlsx');
         });
-
-        // ---------- cetak: tampilkan semua baris, bukan hanya halaman aktif ----------
-        btnCetak.addEventListener('click', function() {
-            window.print();
-        });
-        window.addEventListener('beforeprint', function() {
-            table.page.len(-1).draw(false);
-        });
-        window.addEventListener('afterprint', function() {
-            table.page.len(25).draw(false);
+        btnPdf.addEventListener('click', function() {
+            ekspor('pdf');
         });
 
         // ---------- awal: dari alamat (?tgl1=&tgl2=&id_user=) atau bulan berjalan ----------

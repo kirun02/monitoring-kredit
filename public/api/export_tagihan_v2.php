@@ -1,7 +1,7 @@
 <?php
 /**
  * Excel "Versi 2" untuk Tagihan AO: lembar "Ringkasan" (tabel uraian butir 1-4) dan satu lembar rincian per butir
- * (Rincian 1-2 Tagihan, Rincian 3 NPL, Rincian 4 Pelunasan, Rincian 5 Realisasi; satu baris per debitur).
+ * (Rincian 1 Tagihan, Rincian 2 NPL, Rincian 3 Pelunasan, Rincian 4 Realisasi; satu baris per debitur).
  * Berdiri sendiri: export_tagihan.php yang lama TIDAK diubah. Letak: folder api/.
  *
  *   GET export_tagihan_v2.php?awal=YYYY-MM-DD&akhir=YYYY-MM-DD&ao=&urut=tgl|ao|hari
@@ -131,28 +131,29 @@ try {
     $RL = $d['realisasi'] ?? ['n' => 0, 'plafon' => 0.0, 'baki' => 0.0, 'rows' => [], 'gagal' => true];
     $tt = $tgOk ? null : '–';                                // tunggakan belum termuat di posisi terakhir: tampilkan "–"
     $ta = $tgAwal ? null : '–';
-    // [label, debitur, pokok, bunga, tebal?, indent?]  — null = baris kosong pemisah
+    // [label, debitur, pokok, bunga, tebal?, indent?, lembar rincian, kunci isi]  — null = baris kosong pemisah
+    // Butir 1 digabung (tunggakan bulan lalu + kewajiban bulan ini; satu sisa kewajiban). Isinya diisi SETELAH lembar Rincian 1 dihitung,
+    // supaya angkanya pasti sama dengan lembar itu (kunci isi: tag, tung, kw, sisa).
     $baris = [
-        ['1. Total kewajiban bulan ini (tgl pinjam ' . $rentangTxt . ')', (int)$R['deb'],      (float)$R['kw_pkk'],  (float)$R['kw_bg'],  true,  false, 'Rincian 1-2 Tagihan'],
-        ['Total Pembayaran (tgl pinjam ' . $rentangTxt . ')',             (int)$R['deb_byr'],  (float)$R['byr_pkk'], (float)$R['byr_bg'], false, false],
-        ['Sisa Kewajiban tgl ' . $rentangTxt,                             (int)$R['deb_sisa'], (float)$R['sisa_pkk'], (float)$R['sisa_bg'], false, false],
+        ['1. Total tagihan (tunggakan bulan lalu + kewajiban bulan ini)', 0, '–', '–', true,  false, 'Rincian 1 Tagihan', 'tag'],
+        ['Tunggakan bulan lalu (sisa kewajiban bulan sebelumnya)',        0, '–', '–', false, true,  '', 'tung'],
+        ['Kewajiban bulan ini (tgl pinjam ' . $rentangTxt . ')',          0, '–', '–', false, true,  '', 'kw'],
+        ['Sisa Kewajiban',                                                0, '–', '–', false, false, '', 'sisa'],
         null,
-        ['2. Tunggakan bulan sebelumnya',                                 (int)$S['deb'],      $tgAwal ? (float)$S['tung_pkk'] : $ta, $tgAwal ? (float)$S['tung_bg'] : $ta, true, false, 'Rincian 1-2 Tagihan'],
-        ['Total Pembayaran',                                              (int)$S['deb_byr'],  (float)$S['byr_pkk'], (float)$S['byr_bg'], false, false],
-        ['Sisa Kewajiban',                                                (int)$S['deb_sisa'], $tgOk ? (float)$S['sisa_pkk'] : $tt, $tgOk ? (float)$S['sisa_bg'] : $tt, false, false],
-        null,
-        ['3. Berpotensi masuk NPL (hari tunggak ' . ($batas - 29) . '–' . $batas . ')', $npl['pot']['n'], $tgOk ? $npl['pot']['p'] : $tt, $tgOk ? $npl['pot']['b'] : $tt, true, false, 'Rincian 3 NPL'],
+        ['2. Berpotensi masuk NPL (hari tunggak ' . ($batas - 29) . '–' . $batas . ')', $npl['pot']['n'], $tgOk ? $npl['pot']['p'] : $tt, $tgOk ? $npl['pot']['b'] : $tt, true, false, 'Rincian 2 NPL'],
         ['Sudah NPL (lebih dari ' . $batas . ' hari)',                    $npl['sdh']['n'],    $tgOk ? $npl['sdh']['p'] : $tt, $tgOk ? $npl['sdh']['b'] : $tt, false, true],
         null,
-        ['4. Pelunasan dalam rentang waktu',                              (int)$rk['lunas_keluar'], (float)$rk['lunas_baki'], '–', true, false, 'Rincian 4 Pelunasan'],
+        ['3. Pelunasan dalam rentang waktu',                              (int)$rk['lunas_keluar'], (float)$rk['lunas_baki'], '–', true, false, 'Rincian 3 Pelunasan'],
         null,
-        ['5. Realisasi kredit baru (' . date('d/m/Y', strtotime($d['sel']['awal'])) . ' s/d ' . date('d/m/Y', strtotime($d['sel']['akhir'])) . ')', empty($RL['gagal']) ? (int)$RL['n'] : '–', empty($RL['gagal']) ? (float)$RL['plafon'] : '–', '–', true, false, 'Rincian 5 Realisasi'],
+        ['4. Realisasi kredit baru (' . date('d/m/Y', strtotime($d['sel']['awal'])) . ' s/d ' . date('d/m/Y', strtotime($d['sel']['akhir'])) . ')', empty($RL['gagal']) ? (int)$RL['n'] : '–', empty($RL['gagal']) ? (float)$RL['plafon'] : '–', '–', true, false, 'Rincian 4 Realisasi'],
     ];
+    $posRing = [];                                           // nomor baris Ringkasan untuk kunci isi butir 1
     $i = $H + 1;
     foreach ($baris as $b) {
         if ($b === null) { $i++; continue; }
         [$lbl, $deb, $pk, $bg, $tebal, $inden] = $b;
         $lbr = (string)($b[6] ?? '');
+        $kunci = (string)($b[7] ?? '');
         $sh->setCellValue("A$i", $lbl);
         $sh->setCellValue("B$i", $deb);
         $sh->setCellValue("C$i", $pk);
@@ -170,25 +171,24 @@ try {
             $sh->getCell("F$i")->getHyperlink()->setUrl("sheet://'" . $lbr . "'!A1");
             $sh->getStyle("F$i")->getFont()->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('FF0563C1'))->setUnderline('single');
         }
+        if ($kunci !== '') $posRing[$kunci] = $i;
         $i++;
     }
     $akhirTabel = $i - 1;
 
     $cat = [
         'Catatan:',
-        '• Kewajiban bulan ini = debitur dengan tanggal pinjam ' . $rentangTxt . ' yang punya kewajiban pokok/bunga bulan ini (dari baseline ' . $fmt($d['posisi_baseline']) . '), termasuk yang sudah membayar penuh. Debitur yang lunas masuk butir 4, bukan butir 1.',
-        '• Sisa kewajiban = jumlah kekurangan tiap debitur (pembayaran lebih pada satu debitur tidak mengurangi debitur lain).',
-        '• Tunggakan bulan sebelumnya = semua debitur (tanggal pinjam berapa pun) yang punya tunggakan (pokok atau bunga) di posisi awal bulan; pembayarannya = pembayaran sejak ' . ($d['posisi_pembanding'] ? 'posisi ' . $fmt($d['posisi_pembanding']) : 'awal bulan') . ' sampai posisi terakhir; sisa = sisa tunggakan di posisi terakhir.',
-        '• NPL dihitung dari sisa tunggakan debitur yang masih ditagih, menurut hari tunggak di posisi ' . $fmt($d['posisi_akhir']) . '.',
-        '• Pelunasan = rekening yang baki debetnya nol atau sudah tidak ada di nominatif terakhir; kolom Pokok berisi baki debet baseline.',
-        '• Realisasi kredit baru = kredit yang dicairkan dalam rentang tanggal di atas (menurut tanggal pinjam, sampai data posisi terakhir); kolom Pokok berisi plafon. Ini kredit baru, bukan tagihan, jadi tidak ikut dihitung di butir 1 sampai 4.',
-        '• Sisa kewajiban di butir 1 ikut menghitung debitur yang tanggal angsurannya (hari tanggal pinjam) belum tiba, yaitu setelah tanggal data terakhir ' . $fmt($d['posisi_akhir']) . '. Mereka ditandai "Belum jatuh tempo" di lembar Rincian 1-2 Tagihan.',
-        '• Daftar debitur tiap butir ada di lembar Rincian (butir 1 dan 2 digabung di lembar Rincian 1-2 Tagihan; klik tulisan di kolom paling kanan). Jumlah tiap lembar sama dengan angka butirnya di sini.',
-        '• Tunggakan di laporan ini adalah tunggakan bulan-bulan SEBELUMNYA. Data nominatif mencatat total tunggakan = tunggakan bulan lalu + kewajiban bulan ini, jadi kewajiban bulan ini sudah dikurangkan. Debitur lancar (kolek 1) yang hanya punya kewajiban bulan ini tidak dihitung punya tunggakan.',
-        '• Butir 3 bukan tambahan tagihan: debitur yang sama bisa muncul juga di butir 1 atau 2, hanya dilihat dari sisi hari tunggaknya. Butir 4 (lunas) tidak dihitung lagi di butir 1–3.',
+        '• Butir 1 = tagihan debitur yang punya tunggakan bulan lalu dan/atau kewajiban bulan ini (kewajiban: debitur dengan tanggal pinjam ' . $rentangTxt . ', dari baseline ' . $fmt($d['posisi_baseline']) . '). Keduanya digabung karena angka tunggakan di data nominatif sudah mencakup kewajiban bulan ini. Total tagihan = Tunggakan bulan lalu + Kewajiban bulan ini.',
+        '• Tunggakan bulan lalu = tunggakan di posisi awal bulan dikurangi kewajiban bulan ini (pokok dan bunga masing-masing, tidak kurang dari 0). Debitur lancar (kolek 1) yang hanya punya kewajiban bulan ini tidak dianggap punya tunggakan bulan lalu.',
+        '• Sisa Kewajiban = Total tagihan dikurangi pembayaran bulan ini sampai posisi ' . $fmt($d['posisi_akhir']) . ' (kolom Sudah dibayar di lembar Rincian 1 Tagihan), dihitung per debitur dari total pokok + bunga, jadi hanya ditampilkan dalam Total. Pembayaran lebih pada satu debitur tidak mengurangi debitur lain. Debitur yang angsurannya belum jatuh tempo (setelah tanggal data terakhir ' . $fmt($d['posisi_akhir']) . ') ikut terhitung dan ditandai "Belum jatuh tempo" di lembar itu.',
+        '• Debitur yang sudah lunas tidak masuk butir 1, tetapi masuk butir 3.',
+        '• NPL (butir 2) dihitung dari sisa tunggakan debitur yang masih ditagih, menurut hari tunggak di posisi ' . $fmt($d['posisi_akhir']) . '. Butir 2 bukan tambahan tagihan: debitur yang sama bisa muncul juga di butir 1, hanya dilihat dari sisi hari tunggaknya.',
+        '• Pelunasan (butir 3) = rekening yang baki debetnya nol atau sudah tidak ada di nominatif terakhir; kolom Pokok berisi baki debet baseline.',
+        '• Realisasi kredit baru (butir 4) = kredit yang dicairkan dalam rentang tanggal di atas (menurut tanggal pinjam, sampai data posisi terakhir); kolom Pokok berisi plafon. Ini kredit baru, bukan tagihan, jadi tidak ikut dihitung di butir 1 sampai 3.',
+        '• Daftar debitur tiap butir ada di lembar Rincian dengan nomor yang sama (klik tulisan di kolom paling kanan). Jumlah tiap lembar sama dengan angka butirnya di sini.',
     ];
     if (!$tgOk)  $cat[] = '• Data tunggakan belum ada di posisi terakhir, jadi sisa tunggakan dan nilai NPL ditampilkan "–".';
-    if (!$tgAwal) $cat[] = '• Total tunggakan belum termuat di baseline, jadi nilai tunggakan awal ditampilkan "–".';
+    if (!$tgAwal) $cat[] = '• Total tunggakan belum termuat di baseline, jadi Tunggakan bulan lalu ditampilkan "–" dan Total tagihan hanya berisi kewajiban bulan ini.';
     foreach ((array)($d['peringatan'] ?? []) as $w) $cat[] = '• ' . (string)$w;
     $i = $akhirTabel + 2;
     foreach ($cat as $n => $t) {
@@ -204,7 +204,7 @@ try {
     $sh->getPageSetup()->setOrientation(PageSetup::ORIENTATION_LANDSCAPE)->setPaperSize(PageSetup::PAPERSIZE_A4)->setFitToWidth(1)->setFitToHeight(0);
     $sh->setShowGridLines(false);
 
-    // ================================================================ LEMBAR 2-5: RINCIAN PER BUTIR RINGKASAN
+    // ================================================================ LEMBAR 2-5: RINCIAN PER BUTIR RINGKASAN (lembar Rincian 1-4 = butir 1-4)
     // Tiap butir 1-4 di Ringkasan punya lembar sendiri, jadi pembaca tinggal mencocokkan nomor butir dengan nama lembar.
     // Baris JUMLAH di tiap lembar = angka butir itu di Ringkasan.
     $adaKj = $d['kunjungan_tersedia'] !== false;
@@ -337,9 +337,9 @@ try {
         return ['ws' => $ws, 'mulai' => $mulai, 'akhir' => $akhirData, 'jml' => $j];
     };
 
-    // ---------------------------------------------------------------- Rincian 1-2: kewajiban bulan ini (butir 1) dan tunggakan bulan sebelumnya (butir 2) dalam satu lembar
-    // Satu debitur satu baris. Kolom kewajiban hanya terisi untuk butir 1, kolom tunggakan hanya untuk butir 2, jadi JUMLAH tiap kolom = angka butirnya di Ringkasan.
-    // Kewajiban = kewajiban bulan ini; Pembayaran butir 1 = pembayaran bulan ini (posisi terakhir); Tunggakan = tunggakan pokok dan bunga (awal bulan dan sisa)
+    // ---------------------------------------------------------------- Rincian 1: total tagihan (tunggakan bulan lalu + kewajiban bulan ini) dan pembayaran bulan ini, satu lembar
+    // Satu debitur satu baris. Baris JUMLAH tiap kolom = angka butir 1 di Ringkasan (Ringkasan diisi dari hitungan loop ini).
+    // Tunggakan bulan lalu dan Kewajiban bulan ini dijumlah jadi Total tagihan; Pembayaran = pembayaran bulan ini (posisi terakhir); Sisa = Total tagihan dikurangi Pembayaran
     $kol12 = array_merge($kolDasar, [
         ['t' => 'Kolek',                              'w' => 7,  'j' => 'tengah'],   // 7
         ['t' => "Nunggak\n(x)",                       'w' => 9,  'j' => 'tengah'],   // 8
@@ -351,7 +351,8 @@ try {
         ['t' => 'Status',                             'w' => 26, 'j' => 'teks', 'wrap' => true],   // 14
         ['t' => "Tanggal bayar\nterakhir",            'w' => 12, 'j' => 'tgl'],      // 15
     ], $kolAkt);
-    $dt12 = []; $w12 = []; $no = 0; $n1 = 0; $n2 = 0;
+    $dt12 = []; $w12 = []; $no = 0;
+    $a12 = ['tag' => ['n' => 0, 'p' => 0.0, 'b' => 0.0], 'tung' => ['n' => 0, 'p' => 0.0, 'b' => 0.0], 'kw' => ['n' => 0, 'p' => 0.0, 'b' => 0.0], 'sisa' => ['n' => 0, 'v' => 0.0]];   // jumlah per butir untuk Ringkasan
     $hariPos = (int)substr((string)$d['posisi_akhir'], 8, 2);   // tanggal nominatif terakhir
     $hariBln = (int)date('t', strtotime($d['periode'] . '-01'));   // jumlah hari bulan ini (tgl pinjam 29-31 jatuh di akhir bulan bila bulannya lebih pendek)
     foreach ($rows as $x) {
@@ -359,7 +360,7 @@ try {
         $kwP = (float)$x['kw_pkk']; $kwB = (float)$x['kw_bg'];
         $in1 = ($x['grup'] ?? '') !== 'sebelumnya' && ($kwP + $kwB) > 0;                       // sama dengan syarat butir 1 di Ringkasan
         $taP = $nz($x['tung_awal_pkk'] ?? null); $taB = $nz($x['tung_awal_bg'] ?? null);
-        $in2 = $tgAwal ? (($taP ?? 0.0) + ($taB ?? 0.0)) > 0 : (int)$x['hari'] > 0;            // sama dengan syarat butir 2 di Ringkasan
+        $in2 = $tgAwal ? (($taP ?? 0.0) + ($taB ?? 0.0)) > 0 : (int)$x['hari'] > 0;            // punya tunggakan di baseline (berapa pun tanggal pinjamnya)
         if (!$in1 && !$in2) continue;
 
         $byP = (float)$x['byr_pkk']; $byB = (float)$x['byr_bg'];
@@ -392,12 +393,22 @@ try {
 
         // ttung di baseline sudah mencakup kewajiban bulan ini (lihat keterangan di bawah), jadi tunggakan "bulan lalu" = ttung dikurangi kewajiban (tidak kurang dari 0)
         $kwTot    = $in1 ? $kwP + $kwB : null;
-        $taTot    = ($taP === null && $taB === null) ? null : ($taP ?? 0.0) + ($taB ?? 0.0);
-        $tungLama = $taTot === null ? null : ($in1 ? max(0.0, $taTot - ($kwP + $kwB)) : $taTot);
+        $tlP      = $taP === null ? null : ($in1 ? max(0.0, $taP - $kwP) : $taP);     // tunggakan bulan lalu = ttung pokok dikurangi kewajiban pokok (tidak kurang dari 0)
+        $tlB      = $taB === null ? null : ($in1 ? max(0.0, $taB - $kwB) : $taB);     // idem untuk bunga
+        $tungLama = ($tlP === null && $tlB === null) ? null : ($tlP ?? 0.0) + ($tlB ?? 0.0);
+
+        // jumlah untuk Ringkasan butir 1 (sama dengan kolom lembar ini: Total = Tunggakan + Kewajiban; Sisa = MAX(0, Total - Sudah dibayar))
+        $tpP = $tlP ?? 0.0; $tpB = $tlB ?? 0.0;                  // tunggakan bulan lalu (pokok, bunga)
+        $kpP = $in1 ? $kwP : 0.0; $kpB = $in1 ? $kwB : 0.0;     // kewajiban bulan ini (pokok, bunga)
+        $totTag  = $tpP + $tpB + $kpP + $kpB;
+        $byrTot  = $byP + $byB;
+        $sisaTag = max(0.0, $totTag - $byrTot);
+        $a12['tag']['n']++;  $a12['tag']['p']  += $tpP + $kpP; $a12['tag']['b']  += $tpB + $kpB;
+        $a12['tung']['p'] += $tpP; $a12['tung']['b'] += $tpB; if ($tpP + $tpB > 0.5) $a12['tung']['n']++;
+        $a12['kw']['p']   += $kpP; $a12['kw']['b']   += $kpB; if ($kpP + $kpB > 0.5) $a12['kw']['n']++;
+        $a12['sisa']['v'] += $sisaTag; if ($sisaTag > 0.5) $a12['sisa']['n']++;
 
         $no++;
-        if ($in1) $n1++;
-        if ($in2) $n2++;
         if ($status === 'Belum jatuh tempo') $w12[$no - 1] = 'F2F2F2';
         $dt12[] = array_merge($dasar($x, $no), [
             $kolek($x), $xnung($x),
@@ -406,29 +417,35 @@ try {
             $status, (string)($x['tgl_byr'] ?? ''),
         ], $aktivitas($x));
     }
+    // isi baris butir 1 di Ringkasan dari jumlah lembar ini (satu sumber hitungan, jadi pasti sama)
+    foreach ($a12 as $kk => $v) {
+        $r = $posRing[$kk] ?? null;
+        if ($r === null) continue;
+        if ($kk === 'tung' && !$tgAwal) { $sh->setCellValue("B$r", '–'); continue; }   // Pokok, Bunga, Total tetap "–"
+        $sh->setCellValue("B$r", $v['n']);
+        if ($kk === 'sisa') {                                    // sisa dihitung per debitur dari TOTAL tagihan, jadi hanya kolom Total
+            $sh->setCellValue("E$r", $v['v']);
+        } else {
+            $sh->setCellValue("C$r", $v['p']);
+            $sh->setCellValue("D$r", $v['b']);
+            $sh->setCellValue("E$r", "=C$r+D$r");
+        }
+    }
     $cat12 = [
         'Keterangan:',
-        '• Lembar ini = butir 1 dan butir 2 di Ringkasan. Satu debitur satu baris; butir 1 dan 2 tidak dipisah karena angka tunggakan di data sudah mencakup kewajiban bulan ini.',
+        '• Lembar ini = butir 1 di Ringkasan. Satu debitur satu baris; tunggakan bulan lalu dan kewajiban bulan ini digabung karena angka tunggakan di data sudah mencakup kewajiban bulan ini.',
         '• Tunggakan bulan lalu = total tunggakan di posisi awal bulan ' . $fmt($d['posisi_baseline']) . ' dikurangi kewajiban bulan ini (angka tunggakan di data sudah mencakup kewajiban bulan ini). Kewajiban bulan ini = angsuran pokok + bunga debitur yang tanggal pinjamnya ' . $rentangTxt . '. Tunggakan + Kewajiban Total = jumlah keduanya.',
         '• Sudah dibayar (bln ini) = pembayaran pokok dan bunga bulan ini sampai posisi ' . $fmt($d['posisi_akhir']) . '. Sisa tunggakan Total = Tunggakan + Kewajiban Total dikurangi Sudah dibayar (tidak kurang dari 0).',
         '• Tanggal bayar terakhir hanya terisi bila debitur sudah membayar bulan ini.',
         '• Telepon dan Kunjungan = catatan aktivitas AO pada debitur tersebut.',
         '• Status (pembayaran bulan ini dibandingkan dengan Tunggakan Total di baseline; pokok dan bunga dijumlah): Sudah bayar = pembayaran sama dengan tunggakan. Bayar lebih = pembayaran lebih besar dari tunggakan, termasuk angsuran yang sudah dibayar lebih awal (tunggakan 0 tetapi ada pembayaran bulan ini, berarti yang dibayar adalah angsuran bulan berikutnya). Kurang bayar = ada pembayaran tetapi masih kurang dari tunggakan. Belum bayar = belum ada pembayaran. Tidak ada tunggakan = tunggakan 0 dan belum ada pembayaran. Belum jatuh tempo (abu-abu) = tunggakan di data hanya kewajiban bulan ini, angsuran jatuh tiap bulan pada tanggal yang sama dengan tanggal pinjam, tanggal itu masih setelah tanggal data terakhir (' . $fmt($d['posisi_akhir']) . '), dan belum ada pembayaran.',
-        '• Debitur yang sudah lunas tidak ada di lembar ini, lihat Rincian 4 Pelunasan.',
+        '• Debitur yang sudah lunas tidak ada di lembar ini, lihat Rincian 3 Pelunasan.',
     ];
     if (!$tgOk)   $cat12[] = '• Data tunggakan belum ada di posisi terakhir, jadi kolom Sisa tunggakan kosong.';
-    if (!$tgAwal) $cat12[] = '• Data tunggakan belum ada di awal bulan, jadi kolom Tunggakan kosong dan butir 2 dinilai dari hari tunggak.';
-    $L12 = $buatLembar('Rincian 1-2 Tagihan', 'Rincian 1 dan 2 – Total tunggakan dan pembayaran bulan ini', $kol12, $dt12, $cat12, $w12, 2);
-    // dua baris jumlah debitur per butir (angka rupiahnya sudah terpisah per kolom di baris JUMLAH)
-    $ws12 = $L12['ws']; $a12 = $L12['mulai']; $z12 = max($L12['akhir'], $L12['mulai']);
-    $rr = $L12['jml'] + 1;
-    foreach ([['Butir 1', $n1], ['Butir 2', $n2]] as [$nm, $jmlButir]) {
-        $ws12->setCellValue("B$rr", $nm . ': ' . $jmlButir . ' debitur');
-        $ws12->getStyle("A$rr:" . Coordinate::stringFromColumnIndex(count($kol12)) . "$rr")->getFont()->setBold(true);
-        $rr++;
-    }
+    if (!$tgAwal) $cat12[] = '• Data tunggakan belum ada di awal bulan, jadi kolom Tunggakan kosong dan daftar debitur dinilai dari hari tunggak.';
+    $buatLembar('Rincian 1 Tagihan', 'Rincian 1 – Total tagihan (tunggakan bulan lalu + kewajiban bulan ini) dan pembayaran bulan ini', $kol12, $dt12, $cat12, $w12);
 
-    // ---------------------------------------------------------------- Rincian 3: NPL (berpotensi dan sudah)
+    // ---------------------------------------------------------------- Rincian 2: NPL (berpotensi dan sudah)
     // Sisa tunggakan = ttung_pkk / ttung_bg posisi terakhir
     $kol3 = array_merge($kolDasar, [
         ['t' => 'Kategori',                       'w' => 16, 'j' => 'teks'],     // 6
@@ -443,7 +460,7 @@ try {
     foreach ($rows as $x) {
         if (!empty($x['lunas'])) continue;
         $h = (int)($x['hari'] ?? 0);
-        $kat = $h > $batas ? 'Sudah NPL' : (($h >= $batas - 29) ? 'Berpotensi NPL' : null);   // sama dengan butir 3 di Ringkasan
+        $kat = $h > $batas ? 'Sudah NPL' : (($h >= $batas - 29) ? 'Berpotensi NPL' : null);   // sama dengan butir 2 di Ringkasan
         if ($kat === null) continue;
         $x['_kat'] = $kat;
         $r3[] = $x;
@@ -455,14 +472,14 @@ try {
         $w3[$no - 1] = $x['_kat'] === 'Sudah NPL' ? 'FDECEA' : 'FFF8E1';
         $dt3[] = array_merge($dasar($x, $no), [$x['_kat'], (int)$x['hari'], $kolek($x), $xnung($x), $nz($x['tung_sisa_pkk'] ?? null), $nz($x['tung_sisa_bg'] ?? null), null], $aktivitas($x));
     }
-    $L3 = $buatLembar('Rincian 3 NPL', 'Rincian 3 – Berpotensi masuk NPL dan sudah NPL', $kol3, $dt3, [
+    $L3 = $buatLembar('Rincian 2 NPL', 'Rincian 2 – Berpotensi masuk NPL dan sudah NPL', $kol3, $dt3, [
         'Keterangan:',
-        '• Lembar ini = butir 3 di Ringkasan. Berpotensi NPL = hari tunggak ' . ($batas - 29) . '–' . $batas . ' (kuning); Sudah NPL = lebih dari ' . $batas . ' hari (merah muda). Hari tunggak menurut posisi ' . $fmt($d['posisi_akhir']) . '.',
-        '• Lembar ini BUKAN tambahan tagihan: debitur yang sama juga bisa tampil di lembar Rincian 1-2 Tagihan. Di sini hanya dilihat dari sisi hari tunggaknya.',
+        '• Lembar ini = butir 2 di Ringkasan. Berpotensi NPL = hari tunggak ' . ($batas - 29) . '–' . $batas . ' (kuning); Sudah NPL = lebih dari ' . $batas . ' hari (merah muda). Hari tunggak menurut posisi ' . $fmt($d['posisi_akhir']) . '.',
+        '• Lembar ini BUKAN tambahan tagihan: debitur yang sama juga bisa tampil di lembar Rincian 1 Tagihan. Di sini hanya dilihat dari sisi hari tunggaknya.',
         '• Sisa tunggakan = tunggakan pokok dan bunga yang masih ada di posisi ' . $fmt($d['posisi_akhir']) . '.',
         $tgOk ? '' : '• Total tunggakan belum termuat di posisi terakhir, jadi kolom Sisa tunggakan kosong.',
     ], $w3, 2);
-    // dua baris pemisah per kategori (angkanya sama dengan baris butir 3 di Ringkasan; tidak ikut filter)
+    // dua baris pemisah per kategori (angkanya sama dengan baris butir 2 di Ringkasan; tidak ikut filter)
     $ws3 = $L3['ws']; $a3 = $L3['mulai']; $z3 = max($L3['akhir'], $L3['mulai']);
     $rr = $L3['jml'] + 1;
     foreach (['Berpotensi NPL', 'Sudah NPL'] as $kat) {
@@ -476,7 +493,7 @@ try {
         $rr++;
     }
 
-    // ---------------------------------------------------------------- Rincian 4: pelunasan
+    // ---------------------------------------------------------------- Rincian 3: pelunasan
     $kol4 = array_merge($kolDasar, [
         ['t' => "Baki debet\nsaat baseline",      'w' => 17, 'j' => 'angka', 'sum' => true],   // 6
         ['t' => 'Keterangan',                     'w' => 32, 'j' => 'teks'],                    // 7
@@ -489,14 +506,14 @@ try {
         $ket = $x['baki_akhir'] === null ? 'Sudah tidak ada di nominatif terakhir' : 'Baki debet nol di nominatif terakhir';
         $dt4[] = array_merge($dasar($x, $no), [(float)$x['baki'], $ket, (string)($x['tgl_byr'] ?? '')]);
     }
-    $buatLembar('Rincian 4 Pelunasan', 'Rincian 4 – Pelunasan dalam rentang waktu', $kol4, $dt4, [
+    $buatLembar('Rincian 3 Pelunasan', 'Rincian 3 – Pelunasan dalam rentang waktu', $kol4, $dt4, [
         'Keterangan:',
-        '• Lembar ini = butir 4 di Ringkasan. Isinya rekening yang sudah lunas: baki debetnya nol, atau sudah tidak ada lagi di nominatif posisi ' . $fmt($d['posisi_akhir']) . '.',
-        '• Baki debet saat baseline = baki debet di nominatif posisi ' . $fmt($d['posisi_baseline']) . ' (angka ini yang tampil di kolom Pokok pada Ringkasan butir 4).',
-        '• Debitur yang lunas tidak dihitung lagi di butir 1, 2, dan 3.',
+        '• Lembar ini = butir 3 di Ringkasan. Isinya rekening yang sudah lunas: baki debetnya nol, atau sudah tidak ada lagi di nominatif posisi ' . $fmt($d['posisi_akhir']) . '.',
+        '• Baki debet saat baseline = baki debet di nominatif posisi ' . $fmt($d['posisi_baseline']) . ' (angka ini yang tampil di kolom Pokok pada Ringkasan butir 3).',
+        '• Debitur yang lunas tidak dihitung lagi di butir 1 dan 2.',
     ]);
 
-    // ---------------------------------------------------------------- Rincian 5: realisasi kredit baru
+    // ---------------------------------------------------------------- Rincian 4: realisasi kredit baru
     $kol5 = [
         ['t' => 'No',                          'w' => 5,  'j' => 'tengah'],
         ['t' => 'Nama debitur',                'w' => 26, 'j' => 'teks'],
@@ -512,9 +529,9 @@ try {
         $no++;
         $dt5[] = [$no, (string)$x['nama'], (string)$x['norek'], (string)$x['ao'], (string)$x['alamat'], (string)$x['tgl'], (float)$x['plafon'], (float)$x['baki']];
     }
-    $buatLembar('Rincian 5 Realisasi', 'Rincian 5 – Realisasi kredit baru', $kol5, $dt5, [
+    $buatLembar('Rincian 4 Realisasi', 'Rincian 4 – Realisasi kredit baru', $kol5, $dt5, [
         'Keterangan:',
-        '• Lembar ini = butir 5 di Ringkasan. Isinya kredit yang tanggal pinjamnya ' . date('d/m/Y', strtotime($d['sel']['awal'])) . ' s/d ' . date('d/m/Y', strtotime($d['sel']['akhir'])) . ', menurut data posisi ' . $fmt($d['posisi_akhir']) . '.',
+        '• Lembar ini = butir 4 di Ringkasan. Isinya kredit yang tanggal pinjamnya ' . date('d/m/Y', strtotime($d['sel']['awal'])) . ' s/d ' . date('d/m/Y', strtotime($d['sel']['akhir'])) . ', menurut data posisi ' . $fmt($d['posisi_akhir']) . '.',
         '• Plafon = jumlah kredit yang dicairkan. Baki debet = sisa pokok kredit di posisi terakhir (bisa lebih kecil dari plafon kalau sudah ada angsuran pokok).',
         !empty($RL['gagal']) ? '• Realisasi kredit baru tidak dapat dihitung saat laporan ini dibuat.' : '',
     ]);

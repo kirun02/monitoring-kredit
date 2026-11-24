@@ -112,10 +112,10 @@ page_head('Input promosi', 'promosi');
             <label class="lbl-f" for="foto">Foto Kegiatan <span class="wajib">*</span></label>
             <label class="foto-zone" id="fz" for="foto">
                 <svg class="ic besar"><use href="#i-cam"/></svg>
-                <span class="fz-label" id="fzLabel">Ambil / Pilih Foto</span>
-                <span class="fz-sub" id="fzSub">Ketuk untuk membuka kamera atau galeri</span>
+                <span class="fz-label" id="fzLabel">Ambil Foto Kegiatan</span>
+                <span class="fz-sub" id="fzSub">Ketuk untuk membuka kamera (di komputer: pilih file)</span>
             </label>
-            <input type="file" id="foto" name="foto" accept="image/*" hidden>
+            <input type="file" id="foto" name="foto" accept="image/*" capture="environment" hidden>
             <div class="foto-prev" id="fotoPrev" hidden>
                 <img id="fotoImg" alt="Pratinjau foto kegiatan">
                 <button type="button" class="btn" id="fotoHapus"><svg class="ic"><use href="#i-x"/></svg>Hapus foto</button>
@@ -266,8 +266,8 @@ page_head('Input promosi', 'promosi');
             fotoBlob = blob;
             $('fotoPrev').hidden = !blob;
             $('fz').classList.toggle('ada', !!blob);
-            $('fzLabel').textContent = blob ? 'Foto siap dikirim' : 'Ambil / Pilih Foto';
-            $('fzSub').textContent = blob ? 'Ketuk untuk mengganti foto' : 'Ketuk untuk membuka kamera atau galeri';
+            $('fzLabel').textContent = blob ? 'Foto siap dikirim' : 'Ambil Foto Kegiatan';
+            $('fzSub').textContent = blob ? 'Ketuk untuk mengganti foto' : 'Ketuk untuk membuka kamera (di komputer: pilih file)';
             if (blob) $('fotoImg').src = URL.createObjectURL(blob); else $('fotoImg').removeAttribute('src');
         }
         $('foto').addEventListener('change', function() {
