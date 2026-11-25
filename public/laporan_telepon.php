@@ -31,8 +31,14 @@ page_head('Laporan telepon', 'laptelepon');
         <table id="tblLap" style="width:100%">
             <thead>
                 <tr>
-                    <th>Tanggal</th><th>Nasabah</th><th>Alamat</th><th class="num">Kolek</th><th class="num">Baki debet</th>
-                    <th class="num">Tunggakan</th><th class="num">Bayar bln ini</th><th>Petugas</th><th>Keterangan</th><th>Janji bayar</th>
+                    <th>Tanggal</th>
+                    <th>Nasabah</th>
+                    <th class="num">Kolek</th>
+                    <th class="num">Tunggakan</th>
+                    <th class="num">Bayar bln ini</th>
+                    <th>Petugas</th>
+                    <th>Keterangan</th>
+                    <th>Janji bayar</th>
                 </tr>
             </thead>
         </table>
@@ -74,9 +80,7 @@ page_head('Laporan telepon', 'laptelepon');
                     if (t !== 'display') return (r.nama + ' ' + r.rekening).trim();
                     return '<b>' + esc(r.nama || '(tanpa nama)') + '</b><br><span class="muted">' + esc(r.rekening) + '</span>';
                 } },
-                { data: 'alamat', render: function(d) { return d ? esc(d) : '<span class="muted">–</span>'; } },
                 { data: 'kolek', className: 'num', render: function(d) { return d == null ? '<span class="muted">–</span>' : esc(d); } },
-                { data: 'baki', className: 'num', render: function(d, t) { return t === 'display' ? rp(d) : Number(d) || 0; } },
                 { data: 'tungPokok', className: 'num', render: function(d, t, r) { return t === 'display' ? pb(r.tungPokok, r.tungBung) : (Number(r.tungPokok) || 0) + (Number(r.tungBung) || 0); } },
                 { data: 'byr_pokok', className: 'num', render: function(d, t, r) { return t === 'display' ? pb(r.byr_pokok, r.byr_bunga) : (Number(r.byr_pokok) || 0) + (Number(r.byr_bunga) || 0); } },
                 { data: 'nmuser', render: function(d) { return esc(d); } },

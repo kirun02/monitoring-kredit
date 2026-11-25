@@ -9,6 +9,7 @@
 const AUTH_STAFF_BOLEH = [];
 
 const AUTH_IDLE_DETIK  = 1800;    // keluar otomatis bila 30 menit tidak aktif
+const AUTH_IDLE_TRACKER_DETIK = 2700;   // akun ber-kode_ao (tracker lokasi kirim tiap 30 menit): jangan dianggap idle di antara dua kiriman
 const AUTH_MAKS_DETIK  = 28800;   // dan paling lama 8 jam sejak login
 const AUTH_COBA_USER   = 5;       // salah password 5x untuk satu username -> kunci sementara
 const AUTH_COBA_IP     = 50;      // batas lebih longgar per IP (di balik tunnel, IP bisa sama untuk semua)
@@ -31,6 +32,7 @@ function auth_session_start(): void
 
     ini_set('session.use_strict_mode', '1');
     ini_set('session.use_only_cookies', '1');
+    ini_set('session.gc_maxlifetime', (string)AUTH_MAKS_DETIK);   // bawaan PHP 1440 detik (24 menit) membuang sesi sebelum batas idle
     session_name('MONKREDIT');
     if (PHP_VERSION_ID >= 70300) {
         session_set_cookie_params(['lifetime' => 0, 'path' => '/', 'secure' => auth_https(), 'httponly' => true, 'samesite' => 'Lax']);
@@ -59,13 +61,19 @@ function auth_destroy(): void
     }
 }
 
+/** Batas idle (detik): akun ber-kode_ao memakai batas lebih longgar karena tracker lokasi mengirim tiap 30 menit. */
+function auth_idle_batas(array $u): int
+{
+    return trim((string)($u['kode_ao'] ?? '')) !== '' ? AUTH_IDLE_TRACKER_DETIK : AUTH_IDLE_DETIK;
+}
+
 /** Pengguna yang sedang login, atau null (sesi habis/tidak cocok dibersihkan di sini). */
 function auth_user(): ?array
 {
     $u = $_SESSION['user'] ?? null;
     if (!is_array($u)) return null;
     $now = time();
-    if ($now - (int)($_SESSION['last'] ?? 0) > AUTH_IDLE_DETIK || $now - (int)($_SESSION['login_at'] ?? 0) > AUTH_MAKS_DETIK
+    if ($now - (int)($_SESSION['last'] ?? 0) > auth_idle_batas($u) || $now - (int)($_SESSION['login_at'] ?? 0) > AUTH_MAKS_DETIK
         || !hash_equals((string)($_SESSION['ua'] ?? ''), hash('sha256', (string)($_SERVER['HTTP_USER_AGENT'] ?? '')))) {
         auth_destroy();
         return null;

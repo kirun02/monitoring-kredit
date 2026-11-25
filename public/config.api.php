@@ -20,6 +20,8 @@ return [
     'path_promosi'      => '/api_monitoring/promosi',
     'path_target'       => '/api_monitoring/Target_ao',
     'path_tabungan'     => '/api_monitoring/Tabungan_api',
+    'path_setoran'      => '/api_monitoring/Setoran_tabungan',
+    'path_lokasi'       => '/api_monitoring/Lokasi_ao',
     'api_key'           => $_ENV['MON_API_KEY'],
     'secret_key'        => $_ENV['MON_API_SECRET'],
     'hmac_key'          => $_ENV['MON_API_HMAC'],

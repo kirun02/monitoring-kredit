@@ -36,6 +36,7 @@ const AKTIF_KE_KODE = [
     'upload'        => 'web_upload',
     'upload_nominatif'        => 'web_upload_nominatif',
     'upload_tabungan'        => 'web_upload_tabungan',
+    'pickup'        => 'web_pickup',
 ];
 
 function akses_kode_aktif(string $active): string
@@ -142,6 +143,46 @@ function menu_nav_html(string $kodeAktif): string
         if ($href === '') continue;                      // induk tanpa anak yang boleh dibuka dan tanpa url: tidak ditampilkan
         $on = $kodeAktif === ($t['kode'] ?? '');
         $out .= '<a href="' . h($href) . '" class="' . ($on ? 'on' : '') . '">' . $label . '</a>';
+    }
+    return $out;
+}
+
+/**
+ * Isi panel samping (<nav> di dalam <aside id="samping">) dari menu yang boleh dibuka.
+ * Induk dengan anak = tombol akordeon (.sg-t) berisi tautan anak (.sl); menu tanpa anak = tautan biasa.
+ * Grup yang berisi halaman aktif dibuka dari server. Buka/tutup diatur assets/sidebar.js.
+ */
+function menu_samping_html(string $kodeAktif): string
+{
+    $out = '';
+    $no  = 0;
+    foreach (akses_pohon() as $t) {
+        $label = h((string)($t['label'] ?? ''));
+
+        $anak = array_values(array_filter($t['children'], function ($c) {
+            return akses_url_aman((string)($c['url'] ?? '')) !== '';
+        }));
+
+        if ($anak) {
+            $on = $kodeAktif === ($t['kode'] ?? '') || in_array($kodeAktif, array_column($anak, 'kode'), true);
+            $id = 'sgm' . (++$no);
+            $out .= '<div class="sg' . ($on ? ' buka' : '') . '">'
+                  . '<button type="button" class="sg-t' . ($on ? ' on' : '') . '" aria-expanded="' . ($on ? 'true' : 'false') . '" aria-controls="' . $id . '">'
+                  . '<span>' . $label . '</span><span class="car" aria-hidden="true"></span></button>'
+                  . '<div class="sg-m" id="' . $id . '">';
+            foreach ($anak as $c) {
+                $aktif = $kodeAktif === ($c['kode'] ?? '');
+                $out .= '<a class="sl' . ($aktif ? ' on' : '') . '" href="' . h(akses_url_aman((string)$c['url'])) . '"'
+                      . ($aktif ? ' aria-current="page"' : '') . '>' . h((string)($c['label'] ?? '')) . '</a>';
+            }
+            $out .= '</div></div>';
+            continue;
+        }
+
+        $href = akses_url_aman((string)($t['url'] ?? ''));
+        if ($href === '') continue;
+        $on = $kodeAktif === ($t['kode'] ?? '');
+        $out .= '<a class="sl' . ($on ? ' on' : '') . '" href="' . h($href) . '"' . ($on ? ' aria-current="page"' : '') . '>' . $label . '</a>';
     }
     return $out;
 }

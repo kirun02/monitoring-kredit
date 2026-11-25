@@ -1,0 +1,97 @@
+/* sidebar.css: menu samping (desktop) / laci geser (ponsel). Dimuat SETELAH style.css, mobile.css, header-rapi.css. */
+:root { --sb-w: 264px; --hdr: 56px; }
+
+/* ---------- Header ramping: tombol menu + merek + akun ---------- */
+body.ada-samping .top {
+  position: sticky; top: 0; z-index: 60;
+  flex-wrap: nowrap; gap: 12px; padding: 0 16px;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+body.ada-samping .top .brand { margin-right: auto; padding: 12px 0; white-space: nowrap; }
+.sb-toggle {
+  flex: none; width: 44px; height: 44px; margin-left: -8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 8px; background: transparent; cursor: pointer; color: #fff;
+}
+.sb-toggle:hover { background: rgba(255, 255, 255, .1); }
+.sb-bar { display: block; width: 20px; height: 2px; background: #fff; box-shadow: 0 -6px 0 #fff, 0 6px 0 #fff; }
+
+/* ---------- Panel samping ---------- */
+.samping {
+  position: fixed; left: 0; top: var(--hdr); bottom: 0; width: var(--sb-w); z-index: 50;
+  background: var(--ink); color: #CFE0DC;
+  overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  padding: 12px 10px calc(16px + env(safe-area-inset-bottom, 0px));
+  transition: transform .22s ease;
+}
+.samping nav { display: flex; flex-direction: column; gap: 2px; }
+.sb-kepala { display: none; }
+
+.samping .sg-t, .samping .sl {
+  display: flex; align-items: center; width: 100%; min-height: 44px; padding: 0 12px;
+  border: 0; border-radius: 8px; background: transparent; color: #CFE0DC;
+  font: inherit; text-align: left; text-decoration: none; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.samping .sg-t { justify-content: space-between; font-weight: 500; }
+.samping .sg-t:hover, .samping .sl:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.samping .sg-t.on { color: #fff; }
+.samping .sl.on { background: rgba(127, 209, 196, .18); color: #fff; font-weight: 500; box-shadow: inset 3px 0 0 #7FD1C4; }
+.samping .car {
+  flex: none; width: 8px; height: 8px; margin-right: 4px;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: rotate(45deg); transition: transform .2s ease;
+}
+.samping .sg.buka .car { transform: rotate(-135deg); }
+.samping .sg-m { display: none; padding: 2px 0 8px 12px; }
+.samping .sg.buka .sg-m { display: block; }
+.samping .sg-m .sl { min-height: 42px; font-size: 13.5px; color: #AFC7C2; }
+.samping .sg-m .sl.on { color: #fff; }
+.samping a:focus-visible, .samping button:focus-visible { outline: 3px solid #7FD1C4; outline-offset: -2px; }
+
+.sb-lapis { display: none; }
+
+/* ---------- Desktop ---------- */
+@media (min-width: 901px) {
+  body.ada-samping main { margin-left: var(--sb-w); transition: margin-left .22s ease; }
+  body.sb-tutup .samping { transform: translateX(-100%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
+  body.sb-tutup main { margin-left: 0; }
+}
+
+/* ---------- Ponsel dan tablet: laci geser ---------- */
+@media (max-width: 900px) {
+  body.ada-samping main { margin-left: 0; }
+  body.sb-buka { overflow: hidden; }
+
+  .samping {
+    top: 0; bottom: auto; height: 100vh; height: 100dvh;
+    width: min(86vw, 320px); z-index: 80;
+    padding-top: env(safe-area-inset-top, 0px);
+    transform: translateX(-100%); visibility: hidden;
+    transition: transform .22s ease, visibility 0s .22s;
+    box-shadow: 4px 0 24px rgba(0, 0, 0, .25);
+  }
+  body.sb-buka .samping { transform: none; visibility: visible; transition: transform .22s ease; }
+
+  .sb-kepala {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 4px 4px 8px 12px; margin-bottom: 6px; border-bottom: 1px solid rgba(255, 255, 255, .12);
+    color: #fff; font-weight: 600;
+  }
+  .sb-x {
+    width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent;
+    color: #fff; font-size: 26px; line-height: 1; cursor: pointer;
+  }
+  .sb-x:hover { background: rgba(255, 255, 255, .1); }
+
+  .sb-lapis {
+    display: block; position: fixed; top: 0; left: 0; right: 0; bottom: 0; z-index: 70;
+    background: rgba(0, 0, 0, .45); opacity: 0; pointer-events: none; transition: opacity .2s ease;
+  }
+  body.sb-buka .sb-lapis { opacity: 1; pointer-events: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .samping, .sb-lapis, main, .samping .car { transition: none !important; }
+}
+@media print { .samping, .sb-lapis, .sb-toggle { display: none !important; } body.ada-samping main { margin-left: 0 !important; } }

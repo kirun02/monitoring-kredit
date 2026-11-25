@@ -1,0 +1,45 @@
+/* bell.css: tombol lonceng notifikasi di header. Dimuat setelah sidebar.css. */
+.lonceng { flex: none; position: relative; }
+.lc-btn {
+  position: relative; width: 44px; height: 44px; border: 0; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: transparent; color: #fff; cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.lc-btn:hover, .lc-btn[aria-expanded="true"] { background: rgba(255, 255, 255, .12); }
+.lc-btn svg { width: 22px; height: 22px; }
+.lc-badge {
+  position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px;
+  border-radius: 9px; background: #dc3545; color: #fff; font-size: 11px; font-weight: 600; line-height: 18px; text-align: center;
+  box-shadow: 0 0 0 2px var(--ink);
+}
+.lc-badge[hidden] { display: none; }
+
+.lc-panel {
+  position: fixed; top: var(--hdr, 56px); right: 12px; z-index: 65;
+  width: min(380px, calc(100vw - 24px)); max-height: calc(100vh - var(--hdr, 56px) - 16px); max-height: calc(100dvh - var(--hdr, 56px) - 16px);
+  display: flex; flex-direction: column;
+  background: #fff; color: var(--ink); border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .22); overflow: hidden;
+}
+.lc-panel[hidden] { display: none; }
+.lc-judul { padding: 12px 14px; font-weight: 600; border-bottom: 1px solid var(--line); }
+.lc-list { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.lc-item {
+  display: block; padding: 11px 14px 11px 28px; position: relative;
+  color: var(--ink); text-decoration: none; border-bottom: 1px solid #E6ECEA;
+}
+.lc-item:hover { background: #F3F7F6; }
+.lc-item.baru::before { content: ""; position: absolute; left: 12px; top: 18px; width: 8px; height: 8px; border-radius: 50%; background: #dc3545; }
+.lc-item b { display: block; font-weight: 600; }
+.lc-item .lc-tgl { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+.lc-item .lc-ket { display: block; margin-top: 2px; font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.lc-kosong { padding: 22px 14px; text-align: center; color: var(--muted); }
+.lc-semua { display: block; padding: 12px 14px; text-align: center; font-weight: 500; color: var(--brand); text-decoration: none; border-top: 1px solid var(--line); }
+.lc-semua:hover { background: #F3F7F6; }
+.lc-panel a:focus-visible { outline: 3px solid #7FD1C4; outline-offset: -3px; }
+@media print { .lonceng { display: none !important; } }
+
+/* Posisi: lonceng menempel di sebelah kiri nama akun (bukan di tengah header). */
+body.ada-samping .top .brand { margin-right: 0; }
+body.ada-samping .top .lonceng { margin-left: auto; margin-right: -4px; }
+body.ada-samping .top .lonceng + * { margin-left: 0; }

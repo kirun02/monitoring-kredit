@@ -133,11 +133,12 @@ try {
     $ta = $tgAwal ? null : '–';
     // [label, debitur, pokok, bunga, tebal?, indent?, lembar rincian, kunci isi]  — null = baris kosong pemisah
     // Butir 1 digabung (tunggakan bulan lalu + kewajiban bulan ini; satu sisa kewajiban). Isinya diisi SETELAH lembar Rincian 1 dihitung,
-    // supaya angkanya pasti sama dengan lembar itu (kunci isi: tag, tung, kw, sisa).
+    // supaya angkanya pasti sama dengan lembar itu (kunci isi: tag, tung, kw, byr, sisa).
     $baris = [
         ['1. Total tagihan (tunggakan bulan lalu + kewajiban bulan ini)', 0, '–', '–', true,  false, 'Rincian 1 Tagihan', 'tag'],
         ['Tunggakan bulan lalu (sisa kewajiban bulan sebelumnya)',        0, '–', '–', false, true,  '', 'tung'],
         ['Kewajiban bulan ini (tgl pinjam ' . $rentangTxt . ')',          0, '–', '–', false, true,  '', 'kw'],
+        ['Total Pembayaran (pembayaran bulan ini)',                       0, '–', '–', false, false, '', 'byr'],
         ['Sisa Kewajiban',                                                0, '–', '–', false, false, '', 'sisa'],
         null,
         ['2. Berpotensi masuk NPL (hari tunggak ' . ($batas - 29) . '–' . $batas . ')', $npl['pot']['n'], $tgOk ? $npl['pot']['p'] : $tt, $tgOk ? $npl['pot']['b'] : $tt, true, false, 'Rincian 2 NPL'],
@@ -180,7 +181,8 @@ try {
         'Catatan:',
         '• Butir 1 = tagihan debitur yang punya tunggakan bulan lalu dan/atau kewajiban bulan ini (kewajiban: debitur dengan tanggal pinjam ' . $rentangTxt . ', dari baseline ' . $fmt($d['posisi_baseline']) . '). Keduanya digabung karena angka tunggakan di data nominatif sudah mencakup kewajiban bulan ini. Total tagihan = Tunggakan bulan lalu + Kewajiban bulan ini.',
         '• Tunggakan bulan lalu = tunggakan di posisi awal bulan dikurangi kewajiban bulan ini (pokok dan bunga masing-masing, tidak kurang dari 0). Debitur lancar (kolek 1) yang hanya punya kewajiban bulan ini tidak dianggap punya tunggakan bulan lalu.',
-        '• Sisa Kewajiban = Total tagihan dikurangi pembayaran bulan ini sampai posisi ' . $fmt($d['posisi_akhir']) . ' (kolom Sudah dibayar di lembar Rincian 1 Tagihan), dihitung per debitur dari total pokok + bunga, jadi hanya ditampilkan dalam Total. Pembayaran lebih pada satu debitur tidak mengurangi debitur lain. Debitur yang angsurannya belum jatuh tempo (setelah tanggal data terakhir ' . $fmt($d['posisi_akhir']) . ') ikut terhitung dan ditandai "Belum jatuh tempo" di lembar itu.',
+        '• Total Pembayaran = pembayaran pokok dan bunga bulan ini sampai posisi ' . $fmt($d['posisi_akhir']) . ' (kolom Sudah dibayar di lembar Rincian 1 Tagihan). Data nominatif hanya mencatat pembayaran bulan ini dan tidak memisahkan pembayaran untuk tunggakan atau kewajiban.',
+        '• Sisa Kewajiban = Total tagihan dikurangi Total Pembayaran, dihitung per debitur dari total pokok + bunga, jadi hanya ditampilkan dalam Total. Pembayaran lebih pada satu debitur tidak mengurangi debitur lain. Debitur yang angsurannya belum jatuh tempo (setelah tanggal data terakhir ' . $fmt($d['posisi_akhir']) . ') ikut terhitung dan ditandai "Belum jatuh tempo" di lembar itu.',
         '• Debitur yang sudah lunas tidak masuk butir 1, tetapi masuk butir 3.',
         '• NPL (butir 2) dihitung dari sisa tunggakan debitur yang masih ditagih, menurut hari tunggak di posisi ' . $fmt($d['posisi_akhir']) . '. Butir 2 bukan tambahan tagihan: debitur yang sama bisa muncul juga di butir 1, hanya dilihat dari sisi hari tunggaknya.',
         '• Pelunasan (butir 3) = rekening yang baki debetnya nol atau sudah tidak ada di nominatif terakhir; kolom Pokok berisi baki debet baseline.',
@@ -352,7 +354,7 @@ try {
         ['t' => "Tanggal bayar\nterakhir",            'w' => 12, 'j' => 'tgl'],      // 15
     ], $kolAkt);
     $dt12 = []; $w12 = []; $no = 0;
-    $a12 = ['tag' => ['n' => 0, 'p' => 0.0, 'b' => 0.0], 'tung' => ['n' => 0, 'p' => 0.0, 'b' => 0.0], 'kw' => ['n' => 0, 'p' => 0.0, 'b' => 0.0], 'sisa' => ['n' => 0, 'v' => 0.0]];   // jumlah per butir untuk Ringkasan
+    $a12 = ['tag' => ['n' => 0, 'p' => 0.0, 'b' => 0.0], 'tung' => ['n' => 0, 'p' => 0.0, 'b' => 0.0], 'kw' => ['n' => 0, 'p' => 0.0, 'b' => 0.0], 'byr' => ['n' => 0, 'p' => 0.0, 'b' => 0.0], 'sisa' => ['n' => 0, 'v' => 0.0]];   // jumlah per butir untuk Ringkasan
     $hariPos = (int)substr((string)$d['posisi_akhir'], 8, 2);   // tanggal nominatif terakhir
     $hariBln = (int)date('t', strtotime($d['periode'] . '-01'));   // jumlah hari bulan ini (tgl pinjam 29-31 jatuh di akhir bulan bila bulannya lebih pendek)
     foreach ($rows as $x) {
@@ -406,6 +408,7 @@ try {
         $a12['tag']['n']++;  $a12['tag']['p']  += $tpP + $kpP; $a12['tag']['b']  += $tpB + $kpB;
         $a12['tung']['p'] += $tpP; $a12['tung']['b'] += $tpB; if ($tpP + $tpB > 0.5) $a12['tung']['n']++;
         $a12['kw']['p']   += $kpP; $a12['kw']['b']   += $kpB; if ($kpP + $kpB > 0.5) $a12['kw']['n']++;
+        $a12['byr']['p'] += $byP; $a12['byr']['b'] += $byB; if ($byrTot > 0) $a12['byr']['n']++;
         $a12['sisa']['v'] += $sisaTag; if ($sisaTag > 0.5) $a12['sisa']['n']++;
 
         $no++;
