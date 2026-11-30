@@ -43,3 +43,5 @@
 body.ada-samping .top .brand { margin-right: 0; }
 body.ada-samping .top .lonceng { margin-left: auto; margin-right: -4px; }
 body.ada-samping .top .lonceng + * { margin-left: 0; }
+
+.lc-item .lc-tgl.telat { color: var(--bad); font-weight: 500; }

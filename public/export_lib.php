@@ -14,7 +14,7 @@ declare(strict_types=1);
  *   'judul'   => 'Judul laporan',
  *   'meta'    => ['Posisi data: ...', 'Filter: ...'],   // baris keterangan di bawah judul
  *   'kolom'   => [ ['h' => 'Nama', 'k' => 'nama', 't' => 'text', 'w' => 24, 'xlsx' => false], ... ],
- *                 // t: text | int | rp | date | datetime | no (nomor urut); w: lebar; xlsx => true: kolom hanya di Excel
+ *                 // t: text | int | rp | date | datetime | no (nomor urut) | foto (nilai = jalur berkas di disk) | qr (nilai = URL); w: lebar; xlsx => true: kolom hanya di Excel
  *   'rows'    => [ ['nama' => '...', ...], ... ],
  *   'total'   => ['baki' => 123, ...] | null,      // baris JUMLAH, kunci = 'k' kolom
  *   'catatan' => ['...'],                          // baris catatan di bawah tabel
@@ -88,6 +88,362 @@ function export_logo(?array $kop): ?array
 }
 
 // ---------------------------------------------------------------------------------------------
+// GAMBAR PERSEGI: tipe kolom 'foto' (nilai = jalur berkas di disk) dan 'qr' (nilai = URL, mis. tautan Google Maps; maks 106 byte).
+// Foto dipotong dari tengah menjadi persegi (tidak melar). Ukuran di Excel dan PDF sama: EXPORT_GBR_CM x EXPORT_GBR_CM.
+// ---------------------------------------------------------------------------------------------
+
+const EXPORT_GBR_CM = 4.0;      // sisi gambar (cm)
+const EXPORT_GBR_PX = 320;      // resolusi sumber gambar (4 cm ~ 200 dpi)
+
+/** Foto -> JPEG persegi. Null bila berkas tidak ada, terlalu besar, atau bukan gambar. */
+function export_gambar_kotak(string $jalur, int $px = EXPORT_GBR_PX): ?string
+{
+    if ($jalur === '' || !is_file($jalur) || !is_readable($jalur) || filesize($jalur) > 12 * 1048576) return null;
+    if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) return null;
+    $info = @getimagesize($jalur);
+    if (!$info || !in_array($info[2], [IMAGETYPE_JPEG, IMAGETYPE_PNG, IMAGETYPE_WEBP], true)) return null;
+    $src = @imagecreatefromstring((string)file_get_contents($jalur));
+    if (!$src) return null;
+    $w = imagesx($src); $h = imagesy($src); $s = min($w, $h);
+    $dst = imagecreatetruecolor($px, $px);
+    imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
+    imagecopyresampled($dst, $src, 0, 0, intdiv($w - $s, 2), intdiv($h - $s, 2), $px, $px, $s, $s);
+    ob_start();
+    imagejpeg($dst, null, 78);
+    $bin = (string)ob_get_clean();
+    imagedestroy($src);
+    imagedestroy($dst);
+    return $bin !== '' ? $bin : null;
+}
+
+// ---- Pembuat kode QR sendiri (tanpa pustaka tambahan): mode byte, koreksi kesalahan M, versi 1-6 (sampai 106 byte) ----
+
+/** Tabel perkalian GF(256) untuk Reed-Solomon: [exp, log]. */
+function export_qr_gf(): array
+{
+    static $t = null;
+    if ($t === null) {
+        $exp = array_fill(0, 512, 0);
+        $log = array_fill(0, 256, 0);
+        $x = 1;
+        for ($i = 0; $i < 255; $i++) {
+            $exp[$i] = $x;
+            $log[$x] = $i;
+            $x <<= 1;
+            if ($x & 0x100) $x ^= 0x11D;
+        }
+        for ($i = 255; $i < 512; $i++) $exp[$i] = $exp[$i - 255];
+        $t = [$exp, $log];
+    }
+    return $t;
+}
+
+function export_qr_mul(int $a, int $b): int
+{
+    if ($a === 0 || $b === 0) return 0;
+    [$exp, $log] = export_qr_gf();
+    return $exp[$log[$a] + $log[$b]];
+}
+
+/** Kode koreksi kesalahan (Reed-Solomon) sepanjang $n byte untuk satu blok data. */
+function export_qr_rs(array $data, int $n): array
+{
+    [$exp] = export_qr_gf();
+    $g = [1];
+    for ($i = 0; $i < $n; $i++) {
+        $ng = array_fill(0, count($g) + 1, 0);
+        foreach ($g as $j => $c) {
+            $ng[$j] ^= $c;
+            $ng[$j + 1] ^= export_qr_mul($c, $exp[$i]);
+        }
+        $g = $ng;
+    }
+    $res = array_fill(0, $n, 0);
+    foreach ($data as $b) {
+        $f = $b ^ $res[0];
+        array_shift($res);
+        $res[] = 0;
+        if ($f) {
+            for ($j = 0; $j < $n; $j++) $res[$j] ^= export_qr_mul($g[$j + 1], $f);
+        }
+    }
+    return $res;
+}
+
+function export_qr_mask(int $k, int $r, int $c): bool
+{
+    switch ($k) {
+        case 0:  return ($r + $c) % 2 === 0;
+        case 1:  return $r % 2 === 0;
+        case 2:  return $c % 3 === 0;
+        case 3:  return ($r + $c) % 3 === 0;
+        case 4:  return (intdiv($r, 2) + intdiv($c, 3)) % 2 === 0;
+        case 5:  return ($r * $c) % 2 + ($r * $c) % 3 === 0;
+        case 6:  return (($r * $c) % 2 + ($r * $c) % 3) % 2 === 0;
+        default: return ((($r + $c) % 2) + ($r * $c) % 3) % 2 === 0;
+    }
+}
+
+/** 15 bit informasi format (tingkat koreksi M + nomor mask). */
+function export_qr_format(int $k): int
+{
+    $rem = $k;
+    for ($i = 0; $i < 10; $i++) $rem = ($rem << 1) ^ (($rem >> 9) * 0x537);
+    return (($k << 10) | $rem) ^ 0x5412;
+}
+
+/** Nilai penalti sebuah matriks berisi mask (makin kecil makin mudah dipindai). */
+function export_qr_penalti(array $t, int $size): int
+{
+    $p = 0;
+    for ($r = 0; $r < $size; $r++) {
+        foreach ([true, false] as $h) {
+            $run = 1;
+            for ($i = 1; $i < $size; $i++) {
+                $a = $h ? $t[$r][$i] : $t[$i][$r];
+                $b = $h ? $t[$r][$i - 1] : $t[$i - 1][$r];
+                if ($a === $b) {
+                    $run++;
+                } else {
+                    if ($run >= 5) $p += 3 + $run - 5;
+                    $run = 1;
+                }
+            }
+            if ($run >= 5) $p += 3 + $run - 5;
+        }
+    }
+    for ($r = 0; $r < $size - 1; $r++) {
+        for ($c = 0; $c < $size - 1; $c++) {
+            if ($t[$r][$c] === $t[$r][$c + 1] && $t[$r][$c] === $t[$r + 1][$c] && $t[$r][$c] === $t[$r + 1][$c + 1]) $p += 3;
+        }
+    }
+    $p1 = [1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0];
+    $p2 = [0, 0, 0, 0, 1, 0, 1, 1, 1, 0, 1];
+    for ($r = 0; $r < $size; $r++) {
+        for ($c = 0; $c < $size - 10; $c++) {
+            $row = array_slice($t[$r], $c, 11);
+            $col = [];
+            for ($k = 0; $k < 11; $k++) $col[] = $t[$c + $k][$r];
+            if ($row === $p1 || $row === $p2) $p += 40;
+            if ($col === $p1 || $col === $p2) $p += 40;
+        }
+    }
+    $dark = 0;
+    foreach ($t as $baris) $dark += array_sum($baris);
+    $tot = $size * $size;
+    $p += 10 * (intdiv(abs($dark * 20 - $tot * 10) + $tot - 1, $tot) - 1);
+    return $p;
+}
+
+/** Teks -> matriks QR (array baris x kolom berisi 0/1). Null bila teks kosong atau lebih dari 106 byte. */
+function export_qr_matriks(string $teks): ?array
+{
+    $VER    = [1 => [10, 1, 16], 2 => [16, 1, 28], 3 => [26, 1, 44], 4 => [18, 2, 32], 5 => [24, 2, 43], 6 => [16, 4, 27]];   // [byte koreksi per blok, jumlah blok, byte data per blok]
+    $ALIGN  = [1 => [], 2 => [6, 18], 3 => [6, 22], 4 => [6, 26], 5 => [6, 30], 6 => [6, 34]];
+    $REMAIN = [1 => 0, 2 => 7, 3 => 7, 4 => 7, 5 => 7, 6 => 7];
+
+    $n = strlen($teks);
+    if ($n === 0) return null;
+    $data = array_values(unpack('C*', $teks));
+    $v = 0;
+    foreach ($VER as $k => $d) {
+        if (intdiv($d[1] * $d[2] * 8 - 12, 8) >= $n) { $v = $k; break; }
+    }
+    if ($v === 0) return null;
+    [$ec, $nb, $dc] = $VER[$v];
+    $total = $nb * $dc;
+
+    // ---- bit data: mode byte (0100), jumlah byte, isi, terminator, pengisi ----
+    $bits = [];
+    $put = function (int $val, int $cnt) use (&$bits) {
+        for ($i = $cnt - 1; $i >= 0; $i--) $bits[] = ($val >> $i) & 1;
+    };
+    $put(4, 4);
+    $put($n, 8);
+    foreach ($data as $b) $put($b, 8);
+    $put(0, min(4, $total * 8 - count($bits)));
+    while (count($bits) % 8 !== 0) $bits[] = 0;
+    $cw = [];
+    for ($i = 0; $i < count($bits); $i += 8) {
+        $x = 0;
+        for ($j = 0; $j < 8; $j++) $x = ($x << 1) | $bits[$i + $j];
+        $cw[] = $x;
+    }
+    for ($pi = 0; count($cw) < $total; $pi++) $cw[] = ($pi % 2 === 0) ? 0xEC : 0x11;
+
+    // ---- blok + koreksi kesalahan, lalu disisipkan berselang-seling ----
+    $blocks = [];
+    $ecs    = [];
+    for ($b = 0; $b < $nb; $b++) {
+        $blk      = array_slice($cw, $b * $dc, $dc);
+        $blocks[] = $blk;
+        $ecs[]    = export_qr_rs($blk, $ec);
+    }
+    $final = [];
+    for ($i = 0; $i < $dc; $i++) { for ($b = 0; $b < $nb; $b++) $final[] = $blocks[$b][$i]; }
+    for ($i = 0; $i < $ec; $i++) { for ($b = 0; $b < $nb; $b++) $final[] = $ecs[$b][$i]; }
+
+    // ---- pola tetap ----
+    $size = 17 + 4 * $v;
+    $m    = array_fill(0, $size, array_fill(0, $size, 0));
+    $fn   = array_fill(0, $size, array_fill(0, $size, false));
+    $setf = function (int $r, int $c, int $val) use (&$m, &$fn) { $m[$r][$c] = $val; $fn[$r][$c] = true; };
+
+    foreach ([[0, 0], [0, $size - 7], [$size - 7, 0]] as [$r0, $c0]) {                  // tiga pola sudut + pemisahnya
+        for ($dr = -1; $dr <= 7; $dr++) {
+            for ($dq = -1; $dq <= 7; $dq++) {
+                $r = $r0 + $dr;
+                $c = $c0 + $dq;
+                if ($r < 0 || $r >= $size || $c < 0 || $c >= $size) continue;
+                $val = 0;
+                if ($dr >= 0 && $dr <= 6 && $dq >= 0 && $dq <= 6) {
+                    if ($dr === 0 || $dr === 6 || $dq === 0 || $dq === 6 || ($dr >= 2 && $dr <= 4 && $dq >= 2 && $dq <= 4)) $val = 1;
+                }
+                $setf($r, $c, $val);
+            }
+        }
+    }
+    for ($i = 8; $i < $size - 8; $i++) {                                                // pola waktu
+        $setf(6, $i, $i % 2 === 0 ? 1 : 0);
+        $setf($i, 6, $i % 2 === 0 ? 1 : 0);
+    }
+    $al   = $ALIGN[$v];
+    $last = count($al) - 1;
+    for ($a = 0; $a <= $last; $a++) {                                                   // pola penyelaras
+        for ($b = 0; $b <= $last; $b++) {
+            if (($a === 0 && $b === 0) || ($a === 0 && $b === $last) || ($a === $last && $b === 0)) continue;
+            for ($dr = -2; $dr <= 2; $dr++) {
+                for ($dq = -2; $dq <= 2; $dq++) $setf($al[$a] + $dr, $al[$b] + $dq, max(abs($dr), abs($dq)) === 1 ? 0 : 1);
+            }
+        }
+    }
+    for ($i = 0; $i < 9; $i++) { $fn[8][$i] = true; $fn[$i][8] = true; }                // area informasi format (diisi per mask)
+    for ($i = 0; $i < 8; $i++) { $fn[8][$size - 1 - $i] = true; $fn[$size - 1 - $i][8] = true; }
+    $setf($size - 8, 8, 1);                                                             // modul gelap
+
+    // ---- tempatkan bit data zig-zag dari kanan bawah ----
+    $bo = [];
+    foreach ($final as $byte) { for ($i = 7; $i >= 0; $i--) $bo[] = ($byte >> $i) & 1; }
+    for ($i = 0; $i < $REMAIN[$v]; $i++) $bo[] = 0;
+    $nbo = count($bo);
+    $idx = 0;
+    for ($right = $size - 1; $right > 0; $right -= 2) {
+        $rr = $right <= 6 ? $right - 1 : $right;
+        $up = ((($rr + 1) & 2) === 0);
+        for ($vert = 0; $vert < $size; $vert++) {
+            for ($j = 0; $j < 2; $j++) {
+                $x = $rr - $j;
+                $y = $up ? $size - 1 - $vert : $vert;
+                if (!$fn[$y][$x] && $idx < $nbo) { $m[$y][$x] = $bo[$idx]; $idx++; }
+            }
+        }
+    }
+
+    // ---- pilih mask dengan penalti terkecil ----
+    $best = null;
+    $bp   = null;
+    for ($k = 0; $k < 8; $k++) {
+        $t = $m;
+        for ($r = 0; $r < $size; $r++) {
+            for ($c = 0; $c < $size; $c++) {
+                if (!$fn[$r][$c] && export_qr_mask($k, $r, $c)) $t[$r][$c] ^= 1;
+            }
+        }
+        $fb = export_qr_format($k);
+        for ($i = 0; $i < 6; $i++)  $t[$i][8] = ($fb >> $i) & 1;
+        $t[7][8] = ($fb >> 6) & 1;
+        $t[8][8] = ($fb >> 7) & 1;
+        $t[8][7] = ($fb >> 8) & 1;
+        for ($i = 9; $i < 15; $i++) $t[8][14 - $i] = ($fb >> $i) & 1;
+        for ($i = 0; $i < 8; $i++)  $t[8][$size - 1 - $i] = ($fb >> $i) & 1;
+        for ($i = 8; $i < 15; $i++) $t[$size - 15 + $i][8] = ($fb >> $i) & 1;
+        $t[$size - 8][8] = 1;
+        $pn = export_qr_penalti($t, $size);
+        if ($bp === null || $pn < $bp) { $bp = $pn; $best = $t; }
+    }
+    return $best;
+}
+
+/** URL -> PNG kode QR (hitam-putih, batas putih 2 modul). Null bila teks terlalu panjang atau GD tidak tersedia. */
+function export_qr_png(string $url, int $px = EXPORT_GBR_PX): ?string
+{
+    try {
+        if (!function_exists('imagecreatetruecolor') || !function_exists('imagepng')) return null;
+        $mat = export_qr_matriks($url);
+        if ($mat === null) return null;
+        $n  = count($mat) + 4;
+        $s  = max(1, intdiv($px, $n));
+        $im = imagecreatetruecolor($n * $s, $n * $s);
+        $putih = imagecolorallocate($im, 255, 255, 255);
+        $hitam = imagecolorallocate($im, 0, 0, 0);
+        imagefilledrectangle($im, 0, 0, $n * $s - 1, $n * $s - 1, $putih);
+        foreach ($mat as $r => $baris) {
+            foreach ($baris as $c => $bit) {
+                if ($bit === 1) imagefilledrectangle($im, ($c + 2) * $s, ($r + 2) * $s, ($c + 3) * $s - 1, ($r + 3) * $s - 1, $hitam);
+            }
+        }
+        ob_start();
+        imagepng($im);
+        $bin = (string)ob_get_clean();
+        imagedestroy($im);
+        return $bin !== '' ? $bin : null;
+    } catch (Throwable $e) {
+        error_log('export_qr_png: ' . get_class($e) . ': ' . substr($e->getMessage(), 0, 200));
+        return null;
+    }
+}
+
+/** Simpan gambar ke berkas sementara (dibutuhkan Excel); dihapus otomatis saat skrip selesai. Kosong bila gagal. */
+function export_tmp_simpan(string $bin, string $ext): string
+{
+    static $daftar = [];
+    if (!$daftar) register_shutdown_function(function () use (&$daftar) { foreach ($daftar as $f) @unlink($f); });
+    $b = tempnam(sys_get_temp_dir(), 'exg');
+    if ($b === false) return '';
+    $f = $b . $ext;
+    @rename($b, $f);
+    if (file_put_contents($f, $bin) === false) return '';
+    $daftar[] = $f;
+    return $f;
+}
+
+/** Tempel gambar (foto / QR) di sel Excel. Bila QR tidak bisa dibuat: sel "Peta" yang bisa diklik. */
+function export_sel_gambar($ws, string $coord, string $v, string $t): void
+{
+    $bin = $t === 'foto' ? export_gambar_kotak($v) : export_qr_png($v);
+    $tmp = $bin !== null ? export_tmp_simpan($bin, $t === 'foto' ? '.jpg' : '.png') : '';
+    if ($tmp === '') {
+        if ($t === 'qr' && preg_match('#^https?://#i', $v)) {
+            $ws->setCellValueExplicit($coord, 'Peta', DataType::TYPE_STRING);
+            $ws->getCell($coord)->getHyperlink()->setUrl($v);
+        }
+        return;
+    }
+    $px = (int)round(EXPORT_GBR_CM / 2.54 * 96);
+    $d  = new Drawing();
+    $d->setName($t === 'foto' ? 'Foto' : 'QR Lokasi');
+    $d->setPath($tmp);
+    $d->setCoordinates($coord);
+    $d->setResizeProportional(false);
+    $d->setWidth($px);
+    $d->setHeight($px);
+    $d->setOffsetX(4);
+    $d->setOffsetY(4);
+    $d->setWorksheet($ws);
+}
+
+/** Gambar (foto / QR) untuk sel PDF: <img> data URI berukuran tetap. Bila QR tidak bisa dibuat: tautan "Peta". */
+function export_gambar_pdf(string $v, string $t): string
+{
+    $bin = $t === 'foto' ? export_gambar_kotak($v) : export_qr_png($v);
+    if ($bin === null) {
+        return ($t === 'qr' && preg_match('#^https?://#i', $v)) ? '<a href="' . h_e($v) . '">Peta</a>' : '';
+    }
+    $mm = EXPORT_GBR_CM * 10;
+    return '<img src="data:' . ($t === 'foto' ? 'image/jpeg' : 'image/png') . ';base64,' . base64_encode($bin) . '" style="width:' . $mm . 'mm;height:' . $mm . 'mm">';
+}
+
+// ---------------------------------------------------------------------------------------------
 // EXCEL
 // ---------------------------------------------------------------------------------------------
 
@@ -105,6 +461,10 @@ function export_isi($ws, string $coord, $v, string $t): void
         case 'datetime':
             $ts = strtotime((string)$v);
             if ($ts !== false) $ws->setCellValueExplicit($coord, XlDate::PHPToExcel($ts), DataType::TYPE_NUMERIC);
+            return;
+        case 'foto':
+        case 'qr':
+            export_sel_gambar($ws, $coord, (string)$v, $t);
             return;
         default:
             $ws->setCellValueExplicit($coord, (string)$v, DataType::TYPE_STRING);
@@ -313,7 +673,8 @@ function export_xlsx(array $spec, ?array $kop, string $nama): void
     foreach ($kol as $i => $c) {
         $col = Coordinate::stringFromColumnIndex($i + 1);
         $ws->setCellValueExplicit($col . $hdr, (string)$c['h'], DataType::TYPE_STRING);
-        $ws->getColumnDimension($col)->setWidth((float)($c['w'] ?? 14));
+        if (in_array((string)($c['t'] ?? ''), ['foto', 'qr'], true)) $ws->getColumnDimension($col)->setWidth(EXPORT_GBR_CM + 0.2, 'cm');
+        else $ws->getColumnDimension($col)->setWidth((float)($c['w'] ?? 14));
     }
     $sh = $ws->getStyle("A$hdr:$kolAkhir$hdr");
     $sh->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
@@ -321,6 +682,8 @@ function export_xlsx(array $spec, ?array $kop, string $nama): void
     $sh->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER)->setWrapText(true);
 
     // ---- isi ----
+    $adaGbr = false;
+    foreach ($kol as $c) { if (in_array((string)($c['t'] ?? ''), ['foto', 'qr'], true)) $adaGbr = true; }
     $no = 0;
     foreach ($baris as $row) {
         $r++;
@@ -330,6 +693,7 @@ function export_xlsx(array $spec, ?array $kop, string $nama): void
             $v = $t === 'no' ? $no : ($row[$c['k'] ?? ''] ?? null);
             export_isi($ws, Coordinate::stringFromColumnIndex($i + 1) . $r, $v, $t);
         }
+        if ($adaGbr) $ws->getRowDimension($r)->setRowHeight((EXPORT_GBR_CM + 0.2) / 2.54 * 72);   // tinggi baris (pt) muat gambar
     }
     if (!$baris) {
         $r++;
@@ -435,6 +799,8 @@ function export_fmt_pdf($v, string $t, int $no): string
         case 'rp':   return is_numeric($v) ? number_format((float)$v, 0, ',', '.') : h_e($v);
         case 'date': $ts = strtotime((string)$v); return $ts === false ? h_e($v) : date('d/m/Y', $ts);
         case 'datetime': $ts = strtotime((string)$v); return $ts === false ? h_e($v) : date('d/m/Y H:i', $ts);
+        case 'foto':
+        case 'qr':   return export_gambar_pdf((string)$v, $t);
         default:     return h_e($v);
     }
 }
@@ -458,7 +824,7 @@ function export_pdf_tabel(array $kol, array $baris, ?array $total, string $koson
         $b .= '<tr>';
         foreach ($kol as $c) {
             $t   = (string)($c['t'] ?? 'text');
-            $cls = ($t === 'rp') ? ' class="num"' : (in_array($t, ['int', 'no', 'date', 'datetime'], true) ? ' class="ctr"' : '');
+            $cls = ($t === 'rp') ? ' class="num"' : (in_array($t, ['int', 'no', 'date', 'datetime', 'foto', 'qr'], true) ? ' class="ctr"' : '');
             $b  .= '<td' . $cls . '>' . export_fmt_pdf($t === 'no' ? null : ($row[$c['k'] ?? ''] ?? null), $t, $no) . '</td>';
         }
         $b .= '</tr>';

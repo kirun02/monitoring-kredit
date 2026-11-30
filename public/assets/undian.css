@@ -1,0 +1,43 @@
+/* Halaman undian (undian.php). Memakai warna/ukuran dari style.css aplikasi; di sini hanya tata letak khusus. */
+/* Gaya khusus halaman ini; warna memakai rgba/inherit supaya ikut tema aplikasi (terang/gelap). */
+.un { display: flex; flex-direction: column; gap: 16px; }
+.un-bar { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; justify-content: space-between; }
+.un-bar h1 { margin: 0; }
+.un-stat { display: flex; gap: 20px; flex-wrap: wrap; }
+.un-stat b { font-size: 1.25rem; }
+.un-panggung { text-align: center; padding: 28px 16px; }
+.un-label { font-size: 1.05rem; opacity: .8; min-height: 1.5em; }
+.un-roll { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-weight: 700;
+           font-size: clamp(1.6rem, 7vw, 4rem); letter-spacing: .06em; margin: 10px 0 4px; word-break: break-all; }
+.un-nama { font-size: clamp(1.2rem, 4vw, 2.2rem); font-weight: 600; min-height: 1.4em; }
+.un-roll.jalan { opacity: .75; }
+.un-roll.pop, .un-nama.pop { animation: unpop .6s ease-out; }
+@keyframes unpop { 0% { transform: scale(.6); opacity: 0; } 60% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); } }
+.un-hasil { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 18px; text-align: left; }
+.un-kartu { border: 1px solid rgba(128,128,128,.35); border-radius: 10px; padding: 10px 12px; animation: unpop .5s ease-out; }
+.un-kartu small { opacity: .7; display: block; }
+.un-kartu b { display: block; font-size: 1.05rem; }
+.un-kartu code { font-size: .95rem; }
+.un-kontrol { display: flex; flex-direction: column; gap: 12px; }
+.un-hadiah { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.un-pilih { text-align: left; border: 2px solid rgba(128,128,128,.35); background: transparent; color: inherit;
+            border-radius: 10px; padding: 10px 12px; cursor: pointer; font: inherit; }
+.un-pilih b { display: block; }
+.un-pilih small { opacity: .75; }
+.un-pilih[aria-pressed="true"] { border-color: currentColor; background: rgba(128,128,128,.14); }
+.un-pilih:disabled { opacity: .4; cursor: not-allowed; }
+.un-aksi { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+.un-aksi input[type=number] { width: 90px; }
+.un-aksi input[type=text] { width: min(320px, 100%); }
+.un-tabel { overflow-x: auto; }
+.un-tabel table { width: 100%; border-collapse: collapse; }
+.un-tabel th, .un-tabel td { text-align: left; padding: 8px 10px; border-bottom: 1px solid rgba(128,128,128,.25); white-space: nowrap; }
+.un-tabel tr.batal td { opacity: .55; text-decoration: line-through; }
+.un-tabel tr.batal td.alasan { text-decoration: none; }
+.un-pesan { min-height: 1.2em; }
+.un-sembunyi { display: none !important; }
+@media print {
+    header.top, aside.samping, .sb-lapis, .sb-toggle, .lonceng,
+    .un-kontrol, .un-noprint, .btn { display: none !important; }
+    body.ada-samping main { margin: 0 !important; padding: 0 !important; max-width: none !important; }
+}

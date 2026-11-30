@@ -77,6 +77,16 @@ try {
     $tPrv   = $v ? $fmt($v['tgl']) : null;
     $tTarget = $fmt($d['akhir_lalu_target'] ?? '');
 
+    // Proyeksi hari tunggak: hari proyeksi = hari tunggak + (tanggal acuan - tanggal posisi) + 1. Tanggal acuan = akhir bulan posisi berjalan.
+    // MERAH = hari proyeksi lebih dari batas atas kelompok (30/60/90); ORANYE = belum, tetapi hari proyeksi + 7 hari lebih dari batas (pantauan). Proyeksi terburuk (tanpa pembayaran).
+    $tglPos   = substr((string)$c['tgl'], 0, 10);
+    $acuanYmd = date('Y-m-t', strtotime($tglPos));
+    $tambah   = (int)round((strtotime($acuanYmd) - strtotime($tglPos)) / 86400) + 1;     // hari proyeksi = hari tunggak + $tambah
+    $tAcuan   = $fmt($acuanYmd);
+    $batasKel = [1 => 30, 2 => 60, 3 => 90];
+    $HARI_PANTAU = 7;                              // oranye = akan jatuh dalam 7 hari setelah tanggal acuan
+    $namaNaik = [1 => '31–60 hari (kolek 2)', 2 => '61–90 hari', 3 => 'lebih dari 90 hari'];
+
     $HIJAU = '0E6B63';
     $FONT  = 'Arial';
     $garis = ['borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => 'D0D0D0']]]];
@@ -126,7 +136,7 @@ try {
         } else {
             foreach (['D', 'E', 'F', 'G'] as $col) $sh->setCellValue("$col$i", '–');
         }
-        if ($k === 1 || $k === 2) $sh->getStyle("A$i:G$i")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('FFF8E1');
+        if ($k === 1 || $k === 2) $sh->getStyle("A$i:G$i")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('DDEBF7');
         $i++;
     }
     $sh->setCellValue("A$i", 'TOTAL');
@@ -192,6 +202,59 @@ try {
     $sh->getStyle("D" . ($hr + 1) . ":D$akhirTabel2")->getFont()->setBold(true);
     $sh->getStyle("G" . ($hr + 1) . ":G$akhirTabel2")->getFont()->setBold(true);
 
+    // ---- tabel 3: peringatan debitur yang berpotensi naik kelompok hari tunggak (merah dan oranye)
+    $pot = [];
+    foreach ([1, 2, 3] as $g) $pot[$g] = [2 => ['n' => 0, 'nom' => 0.0], 1 => ['n' => 0, 'nom' => 0.0]];
+    foreach ($rows as $x) {
+        $h  = (int)$x['hari'];
+        $g  = $h <= 30 ? 1 : ($h <= 60 ? 2 : 3);                // daftar sudah dibatasi hari tunggak 1-90
+        $hp = $h + $tambah;
+        $lv = $hp > $batasKel[$g] ? 2 : ($hp + $HARI_PANTAU > $batasKel[$g] ? 1 : 0);
+        if ($lv > 0) { $pot[$g][$lv]['n']++; $pot[$g][$lv]['nom'] += (float)$x['baki']; }
+    }
+    $i = $akhirTabel2 + 3;
+    $sh->setCellValue("A$i", 'Peringatan: debitur berpotensi naik ke kelompok hari tunggak berikutnya (acuan ' . $tAcuan . ')');
+    $sh->getStyle("A$i")->getFont()->setBold(true)->setSize(12);
+    $i++;
+    $hr3 = $i;
+    foreach (['A' => 'Uraian', 'B' => "Debitur\nberpotensi naik", 'C' => "Debitur\nkelompok ini", 'D' => "Persentase\ndebitur",
+              'E' => "Baki debet\nberpotensi naik (Rp)", 'F' => "Baki debet\nkelompok ini (Rp)", 'G' => "Persentase\nbaki debet", 'H' => 'Lihat daftar debitur'] as $col => $t) {
+        $sh->setCellValue($col . $hr3, $t);
+    }
+    $sh->getStyle("A$hr3:H$hr3")->applyFromArray($kepala);
+    $sh->getRowDimension($hr3)->setRowHeight(32);
+    $i = $hr3 + 1;
+    $nmKel = [1 => '1–30 hari', 2 => '31–60 hari', 3 => '61–90 hari'];
+    foreach ([1, 2, 3] as $g) {
+        foreach ([2, 1] as $lv) {
+            $sh->setCellValue("A$i", $lv === 2
+                ? 'MERAH – ' . $nmKel[$g] . ' sekarang, hari proyeksi lebih dari ' . $batasKel[$g] . ': naik ke ' . $namaNaik[$g] . ' paling lambat ' . $tAcuan
+                : 'ORANYE (pantauan) – ' . $nmKel[$g] . ' sekarang: naik ke ' . $namaNaik[$g] . ' dalam ' . $HARI_PANTAU . ' hari setelah ' . $tAcuan);
+            $sh->setCellValue("B$i", $pot[$g][$lv]['n']);
+            $sh->setCellValue("C$i", (int)($c['aging'][$g]['n'] ?? 0));
+            $sh->setCellValue("D$i", "=IF(C$i=0,\"–\",B$i/C$i)");
+            $sh->setCellValue("E$i", $pot[$g][$lv]['nom']);
+            $sh->setCellValue("F$i", (float)($c['aging'][$g]['nom'] ?? 0));
+            $sh->setCellValue("G$i", "=IF(F$i=0,\"–\",E$i/F$i)");
+            $sh->setCellValue("H$i", $tautan[$g - 1]);
+            $sh->getCell("H$i")->getHyperlink()->setUrl("sheet://'" . $tautan[$g - 1] . "'!A1");
+            $sh->getStyle("H$i")->getFont()->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('FF0563C1'))->setUnderline('single');
+            $sh->getStyle("A$i")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($lv === 2 ? 'FFC7CE' : 'FCE4D6');
+            $sh->getStyle("A$i")->getAlignment()->setWrapText(true);
+            $sh->getRowDimension($i)->setRowHeight(28);
+            $i++;
+        }
+    }
+    $akhirTabel3 = $i - 1;
+    $sh->getStyle("A$hr3:H$akhirTabel3")->applyFromArray($garis);
+    $sh->getStyle("B" . ($hr3 + 1) . ":C$akhirTabel3")->getNumberFormat()->setFormatCode('#,##0');
+    $sh->getStyle("E" . ($hr3 + 1) . ":F$akhirTabel3")->getNumberFormat()->setFormatCode('#,##0');
+    $sh->getStyle("D" . ($hr3 + 1) . ":D$akhirTabel3")->getNumberFormat()->setFormatCode('0.0%');
+    $sh->getStyle("G" . ($hr3 + 1) . ":G$akhirTabel3")->getNumberFormat()->setFormatCode('0.0%');
+    $sh->getStyle("B" . ($hr3 + 1) . ":G$akhirTabel3")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_RIGHT);
+    $sh->getStyle("B" . ($hr3 + 1) . ":B$akhirTabel3")->getFont()->setBold(true);
+    $sh->getStyle("E" . ($hr3 + 1) . ":E$akhirTabel3")->getFont()->setBold(true);
+
     // ---- catatan
     $cat = [
         'Catatan:',
@@ -199,13 +262,14 @@ try {
         '• Kelompok memakai kolom hari tunggak (Lancar = 0 hari). Kolek 1 = kolek 1 pada posisi akhir bulan lalu.',
         '• Persentase dihitung dari JUMLAH debitur (dan baki debet) tiap kelompok, bukan dari perpindahan debitur yang sama. Perbandingan 1 = debitur yang menunggak 1–30 hari bulan ini dibagi debitur kolek 1 akhir bulan lalu. Perbandingan 2 = debitur yang menunggak 31–60 hari bulan ini dibagi debitur yang menunggak 1–30 hari akhir bulan lalu; di atas 100% berarti debitur 31–60 hari bulan ini lebih banyak daripada debitur 1–30 hari akhir bulan lalu.',
         '• Daftar debitur tiap perbandingan ada di lembar Rincian (klik tulisan di kolom paling kanan). Jumlah baris tiap lembar sama dengan angka "Debitur bulan ini".',
-        '• Baris tabel aging berwarna kuning = kelompok yang dipakai di perbandingan. Selisih positif = bertambah dibanding akhir bulan lalu.',
+        '• Baris tabel aging berwarna biru muda = kelompok yang dipakai di perbandingan. Selisih positif = bertambah dibanding akhir bulan lalu.',
     ];
+    $cat[] = '• Peringatan jatuh ke kelompok berikutnya: Hari proyeksi = hari tunggak + (tanggal acuan − tanggal posisi) + 1. Tanggal acuan = akhir bulan (' . $tAcuan . '), tanggal posisi = ' . $tCur . ', jadi hari proyeksi = hari tunggak + ' . $tambah . '. MERAH = hari proyeksi lebih dari batas atas kelompoknya (30, 60, atau 90 hari), artinya diperkirakan naik kelompok paling lambat ' . $tAcuan . '. ORANYE = belum melewati batas, tetapi akan melewatinya dalam ' . $HARI_PANTAU . ' hari setelah ' . $tAcuan . ' (pantauan awal bulan depan). Ini proyeksi terburuk, yaitu kalau tidak ada pembayaran; angka +1 dipasang supaya penagihan tahu 1 hari lebih awal.';
     if ($ao !== '') $cat[] = '• Semua angka hanya untuk AO ' . $namaAo . '.';
     if (!$v)        $cat[] = '• Posisi akhir bulan lalu belum ada di sistem, jadi perbandingan dan persentase ditampilkan "–". Upload nominatif harian akhir bulan lalu agar perbandingan muncul.';
     elseif (!empty($d['akhir_lalu_target']) && $v['tgl'] !== $d['akhir_lalu_target']) $cat[] = '• Posisi tanggal ' . $tTarget . ' tidak ada, jadi dipakai posisi terdekat sebelumnya yaitu ' . $tPrv . '.';
     if (!empty($d['terpotong'])) $cat[] = '• Daftar rincian dibatasi ' . number_format((int)$d['batas'], 0, ',', '.') . ' baris pertama; angka Ringkasan tetap lengkap.';
-    $i = $akhirTabel2 + 3;
+    $i = $akhirTabel3 + 3;
     foreach ($cat as $n => $t) {
         $sh->setCellValue("A$i", $t);
         $sh->mergeCells("A$i:H$i");
@@ -222,7 +286,7 @@ try {
     $subJudul = 'AO: ' . $namaAo . '   |   Posisi bulan ini ' . $tCur . '   |   Dibandingkan dengan posisi akhir bulan lalu ' . ($tPrv ?? '(belum ada)') . '   |   Dicetak ' . date('d/m/Y H:i');
 
     // pembuat lembar umum. kolom: t=judul, w=lebar, j=jenis (teks|str|tengah|angka|tgl), sum=true (jumlah), rumus=[kolA,kolB] (A+B) atau [kolA,kolB,'-'] (MAX(0, A-B))
-    $buatLembar = function (string $nama, string $judul, array $kolom, array $data, array $catatan, array $warna = [], int $ekstra = 0) use ($ss, $kepala, $garis, $subJudul) {
+    $buatLembar = function (string $nama, string $judul, array $kolom, array $data, array $catatan, array $warna = [], int $ekstra = 0, array $warnaSel = []) use ($ss, $kepala, $garis, $subJudul) {
         $ws = $ss->createSheet();
         $ws->setTitle($nama);
         $ws->setCellValue('A1', $judul);
@@ -287,6 +351,14 @@ try {
             $r = $mulai + $ix;
             $ws->getStyle("A$r:$last$r")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($rgb);
         }
+        foreach ($warnaSel as $ix => $o) {                       // warna sel tertentu saja (kolom proyeksi)
+            $r = $mulai + $ix;
+            foreach ($o['kol'] as $kk) {
+                $cl = Coordinate::stringFromColumnIndex($kk + 1);
+                $ws->getStyle("$cl$r")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB($o['rgb']);
+                $ws->getStyle("$cl$r")->getFont()->setBold(true);
+            }
+        }
 
         if ($akhirData >= $mulai) {
             $ws->setCellValue("B$j", '="JUMLAH ("&SUBTOTAL(103,B' . $mulai . ':B' . $akhirData . ')&" debitur)"');
@@ -324,49 +396,53 @@ try {
         ['t' => 'AO',                   'w' => 16, 'j' => 'teks'],
         ['t' => 'Alamat',               'w' => 34, 'j' => 'teks', 'wrap' => true],
         ['t' => "Tanggal\npinjam",      'w' => 12, 'j' => 'tgl'],
-        ['t' => 'Kolek',                'w' => 7,  'j' => 'tengah'],
-        ['t' => "Hari\ntunggak",        'w' => 9,  'j' => 'tengah'],
-        ['t' => "Baki debet\n(Rp)",     'w' => 16, 'j' => 'angka', 'sum' => true],
-        ['t' => "Tunggakan\nPokok",     'w' => 15, 'j' => 'angka', 'sum' => true],
-        ['t' => "Tunggakan\nBunga",     'w' => 15, 'j' => 'angka', 'sum' => true],
-        ['t' => "Tunggakan\nTotal",     'w' => 15, 'j' => 'angka', 'sum' => true, 'rumus' => [9, 10]],
-        ['t' => "Kolek akhir\nbulan lalu",        'w' => 11, 'j' => 'tengah'],
-        ['t' => "Hari tunggak\nakhir bulan lalu", 'w' => 13, 'j' => 'tengah'],
-        ['t' => 'Kelompok akhir bulan lalu',      'w' => 26, 'j' => 'teks'],
-        ['t' => "Perubahan hari\ntunggak",        'w' => 13, 'j' => 'tengah'],
+        ['t' => 'Kolek',                'w' => 7,  'j' => 'tengah'],                    // 6
+        ['t' => "Hari\ntunggak",        'w' => 9,  'j' => 'tengah'],                    // 7
+        ['t' => "Hari proyeksi\n(acuan " . date('d/m', strtotime($acuanYmd)) . ")", 'w' => 14, 'j' => 'tengah'],   // 8
+        ['t' => 'Peringatan naik kelompok', 'w' => 28, 'j' => 'teks', 'wrap' => true],                                // 9
+        ['t' => "Estimasi masuk\nkelompok berikutnya", 'w' => 15, 'j' => 'tgl'],     // 10
+        ['t' => "Baki debet\n(Rp)",     'w' => 16, 'j' => 'angka', 'sum' => true],     // 11
+        ['t' => "Tunggakan\nPokok",     'w' => 15, 'j' => 'angka', 'sum' => true],     // 12
+        ['t' => "Tunggakan\nBunga",     'w' => 15, 'j' => 'angka', 'sum' => true],     // 13
+        ['t' => "Tunggakan\nTotal",     'w' => 15, 'j' => 'angka', 'sum' => true, 'rumus' => [12, 13]],   // 14
+        ['t' => "Kolek akhir\nbulan lalu",        'w' => 11, 'j' => 'tengah'],         // 15
+        ['t' => "Hari tunggak\nakhir bulan lalu", 'w' => 13, 'j' => 'tengah'],         // 16
+        ['t' => 'Kelompok akhir bulan lalu',      'w' => 26, 'j' => 'teks'],            // 17
+        ['t' => "Perubahan hari\ntunggak",        'w' => 13, 'j' => 'tengah'],         // 18
+        ['t' => "Status dibanding\nakhir bulan lalu", 'w' => 22, 'j' => 'teks'],        // 19
     ];
     $nz = function ($x) { return $x === null ? null : (float)$x; };
-    // Sorotan memburuk (dibanding akhir bulan lalu): MERAH = kolek naik ATAU pindah ke kelompok aging yang lebih buruk;
-    // ORANYE = tidak pindah kelompok/kolek, tetapi hari tunggak bertambah >= HARI_NAIK_ORANYE hari. Kuning (tidak ada di akhir bulan lalu) tetap.
-    $HARI_NAIK_ORANYE = 7;
-    $kelompok = function (int $h): int { return $h <= 0 ? 0 : ($h <= 30 ? 1 : ($h <= 60 ? 2 : ($h <= 90 ? 3 : 4))); };
-    $buatRincian = function (string $nama, string $judul, int $dari, int $sampai, int $nomorRasio) use ($rows, $kolR, $buatLembar, $nz, $tCur, $tPrv, $v, $HARI_NAIK_ORANYE, $kelompok) {
-        $data = []; $warna = []; $no = 0;
+    // Warna baris = peringatan proyeksi: MERAH = hari proyeksi lebih dari batas kelompok; ORANYE = akan melewati batas dalam 7 hari setelah tanggal acuan; TANPA WARNA = aman.
+    $buatRincian = function (string $nama, string $judul, int $dari, int $sampai, int $nomorRasio) use ($rows, $kolR, $buatLembar, $nz, $tCur, $tPrv, $v, $tambah, $tAcuan, $namaNaik, $HARI_PANTAU, $tglPos) {
+        $data = []; $warna = []; $warnaSel = []; $no = 0;
         foreach ($rows as $x) {
             $h = (int)$x['hari'];
             if ($h < $dari || $h > $sampai) continue;
             $ada = !empty($x['p_ada']);
+            $hp  = $h + $tambah;
+            $lv  = $hp > $sampai ? 2 : ($hp + $HARI_PANTAU > $sampai ? 1 : 0);          // 2 merah, 1 oranye, 0 aman
+            $est = date('Y-m-d', strtotime($tglPos . ' +' . ($sampai + 1 - $h) . ' days'));   // hari tunggak mencapai batas + 1
             $data[] = [
                 ++$no, (string)$x['nama'], (string)$x['norek'], (string)$x['ao'], (string)$x['alamat'], (string)$x['tgl_pinjam'],
-                (int)$x['kolek'], $h, (float)$x['baki'], $nz($x['tung_pkk']), $nz($x['tung_bg']), null,
+                (int)$x['kolek'], $h, $hp,
+                $lv === 2 ? $namaNaik[$nomorRasio] : ($lv === 1 ? 'Pantau: ' . $namaNaik[$nomorRasio] . ' setelah ' . $tAcuan : ''),
+                $est,
+                (float)$x['baki'], $nz($x['tung_pkk']), $nz($x['tung_bg']), null,
                 $ada ? (int)$x['p_kolek'] : '', $ada ? (int)$x['p_hari'] : '', (string)$x['p_kel'], $ada ? $h - (int)$x['p_hari'] : '',
+                !$ada ? 'Tidak ada di akhir bulan lalu' : ((int)$x['p_hari'] <= 0 ? 'Baru menunggak' : 'Masih menunggak'),
             ];
-            if (!$ada && $v) {
-                $warna[$no - 1] = 'FFF2CC';                                            // kuning: tidak ada di akhir bulan lalu
-            } elseif ($ada && $v) {
-                $pH = (int)$x['p_hari'];
-                if ((int)$x['kolek'] > (int)$x['p_kolek'] || $kelompok($h) > $kelompok($pH)) $warna[$no - 1] = 'FFC7CE';   // merah: kolek / kelompok aging memburuk
-                elseif ($h - $pH >= $HARI_NAIK_ORANYE)                                         $warna[$no - 1] = 'FCD5B4';   // oranye: hari tunggak bertambah
-            }
+            if ($lv === 2)     { $warna[$no - 1] = 'FFC7CE'; $warnaSel[$no - 1] = ['kol' => [8, 9, 10], 'rgb' => 'FF8A8A']; }
+            elseif ($lv === 1) { $warna[$no - 1] = 'FCE4D6'; $warnaSel[$no - 1] = ['kol' => [8, 9, 10], 'rgb' => 'FFC000']; }
         }
         $buatLembar($nama, $judul, $kolR, $data, [
             'Keterangan:',
             '• Lembar ini = daftar debitur untuk perbandingan ' . $nomorRasio . ' di Ringkasan: debitur yang hari tunggaknya ' . $dari . '–' . $sampai . ' pada posisi ' . $tCur . '. Baris JUMLAH sama dengan angka "Debitur bulan ini" di Ringkasan.',
-            '• Kolek, hari tunggak, dan kelompok akhir bulan lalu = keadaan debitur yang sama (dicocokkan lewat no. rekening) pada posisi ' . ($tPrv ?? 'akhir bulan lalu (belum ada)') . '. Perubahan hari tunggak = hari tunggak sekarang dikurangi hari tunggak akhir bulan lalu.',
-            '• Baris merah = memburuk dibanding akhir bulan lalu: kolek naik atau pindah ke kelompok hari tunggak yang lebih buruk. Baris oranye = kolek dan kelompok sama, tetapi hari tunggak bertambah ' . $HARI_NAIK_ORANYE . ' hari atau lebih.',
-            '• Baris kuning = tidak ada di posisi akhir bulan lalu (kredit baru atau rekening belum tercatat).',
+            '• Hari proyeksi = hari tunggak + (tanggal acuan − tanggal posisi) + 1. Tanggal acuan = akhir bulan (' . $tAcuan . '), tanggal posisi = ' . $tCur . ', jadi hari proyeksi = hari tunggak + ' . $tambah . '.',
+            '• Warna baris: MERAH = hari proyeksi lebih dari ' . $sampai . ', diperkirakan naik ke ' . $namaNaik[$nomorRasio] . ' paling lambat ' . $tAcuan . '. ORANYE = belum melewati ' . $sampai . ', tetapi akan melewatinya dalam ' . $HARI_PANTAU . ' hari setelah ' . $tAcuan . ' (pantauan awal bulan depan). TANPA WARNA = aman sampai batas itu.',
+            '• Estimasi masuk kelompok berikutnya = tanggal posisi ditambah sisa hari sampai hari tunggak mencapai ' . ($sampai + 1) . '. Ini proyeksi terburuk (tanpa pembayaran); kalau angsuran tertua dibayar, hari tunggak turun dan tanggalnya mundur. Angka +1 dipasang supaya penagihan tahu 1 hari lebih awal.',
+            '• Kolek, hari tunggak, dan kelompok akhir bulan lalu = keadaan debitur yang sama (dicocokkan lewat no. rekening) pada posisi ' . ($tPrv ?? 'akhir bulan lalu (belum ada)') . '. Perubahan hari tunggak = hari tunggak sekarang dikurangi hari tunggak akhir bulan lalu. Status: Baru menunggak = akhir bulan lalu lancar; Masih menunggak = akhir bulan lalu sudah menunggak; Tidak ada di akhir bulan lalu = hanya ada bulan ini. Kolom-kolom ini tidak mempengaruhi warna.',
             '• Tunggakan = nilai asli total tunggakan (pokok dan bunga) pada posisi ' . $tCur . ', tanpa dikurangi apa pun.',
-        ], $warna);
+        ], $warna, 0, $warnaSel);
         return $no;
     };
     $buatRincian('Rincian 1-30 hari',  'Rincian – Debitur menunggak 1–30 hari bulan ini',  1, 30, 1);

@@ -1,9 +1,9 @@
 <?php
 declare(strict_types=1);
-// Notifikasi lonceng: rencana kunjungan yang tanggalnya SETELAH hari ini.
-// Untuk AO: hanya rencana milik kode_ao pengguna yang login. Tidak menyentuh database: data diambil dari API backend.
+// Notifikasi lonceng: rencana kunjungan mendatang, hari ini, dan terlambat sampai 7 hari (tenggang), selama belum dikunjungi.
+// Rencana mendatang milik pengguna yang login (id_user dari sesi). Tidak menyentuh database: data diambil dari API backend (jenis_req 'notifikasi').
 require __DIR__ . '/../lib.php';
-$kodeAo = trim((string)($_SESSION['user']['kode_ao'] ?? ''));
+$idUser = (int)($_SESSION['user']['id'] ?? 0);
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -12,24 +12,25 @@ $hariIni = date('Y-m-d');
 $rows = [];
 
 // ---------------------------------------------------------------------------------------------
-// TODO (sambungkan ke API rencana yang sudah dipakai rencana.php):
-//   ambil rencana kunjungan milik AO $kodeAo (jangan tampilkan milik AO lain), lalu isi $rows hanya dengan yang tanggalnya > $hariIni,
-//   urut tanggal naik, maksimal 30 baris, dengan bentuk tiap baris:
-//     ['id' => 123, 'tanggal' => '2026-12-01', 'nasabah' => 'Nama debitur', 'keterangan' => 'catatan singkat']
+// TODO (tinggal satu langkah): panggil backend dengan cara yang SAMA seperti api/api_rencana.php:
+//   jenis_req = 'notifikasi', id_user = $idUser  ->  balasan: ['status'=>'success','hari_ini'=>..., 'rows'=>[{id,tanggal,nasabah,keterangan}]]
+//   lalu isi $rows = $balasan['rows'];  Penyaringan (status 'belum', tenggang 7 hari, sudah dikunjungi) sudah dilakukan di backend.
 // ---------------------------------------------------------------------------------------------
 
 // Contoh data untuk mencoba tampilan lonceng: buka api/api_notifikasi.php?demo=1
-if ($kodeAo === '') {
-    $rows = [];                                   // bukan akun AO: tidak ada rencana untuk ditampilkan
+if ($idUser <= 0) {
+    $rows = [];                                   // sesi tanpa id pengguna: tidak ada yang ditampilkan
 } elseif (($_GET['demo'] ?? '') === '1') {
     $rows = [
         ['id' => 'd1', 'tanggal' => date('Y-m-d', strtotime('+1 day')),  'nasabah' => 'Contoh Debitur A', 'keterangan' => 'Penagihan angsuran'],
         ['id' => 'd2', 'tanggal' => date('Y-m-d', strtotime('+3 days')), 'nasabah' => 'Contoh Debitur B', 'keterangan' => 'Survei lokasi'],
+        ['id' => 'd3', 'tanggal' => date('Y-m-d', strtotime('-2 days')), 'nasabah' => 'Contoh Debitur C', 'keterangan' => 'Terlambat 2 hari'],
     ];
 }
 
-$rows = array_values(array_filter($rows, function ($r) use ($hariIni) {
-    return isset($r['tanggal']) && (string)$r['tanggal'] > $hariIni;
+$batas = date('Y-m-d', strtotime($hariIni . ' -7 days'));
+$rows = array_values(array_filter($rows, function ($r) use ($batas) {
+    return isset($r['tanggal']) && (string)$r['tanggal'] >= $batas;
 }));
 usort($rows, function ($a, $b) { return strcmp((string)$a['tanggal'], (string)$b['tanggal']); });
 

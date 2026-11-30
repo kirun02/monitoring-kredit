@@ -1,4 +1,4 @@
-// Lonceng notifikasi: rencana kunjungan yang tanggalnya SETELAH hari ini.
+// Lonceng notifikasi: rencana kunjungan mendatang, hari ini, dan yang terlambat (backend menghapusnya setelah 7 hari tanpa kunjungan).
 // Data dari api/api_notifikasi.php -> { hari_ini: "YYYY-MM-DD", rows: [{ id, tanggal, nasabah, keterangan }] }
 // Angka merah = jumlah yang belum pernah dilihat di browser ini (disimpan di localStorage per pengguna).
 // ES5, jalan baik dengan maupun tanpa defer.
@@ -34,13 +34,16 @@ function mulaiLonceng() {
         var n = new Date();
         return Date.UTC(n.getFullYear(), n.getMonth(), n.getDate());
     }
+    function selisih(tgl) { return Math.round((utc(tgl) - hariIniUtc()) / 86400000); }
     function labelTgl(tgl) {
         var p = String(tgl || '').split('-');
         if (p.length !== 3) return esc(tgl);
         var t = p[2].replace(/^0/, '') + ' ' + BULAN[+p[1] - 1] + ' ' + p[0];
-        var s = Math.round((utc(tgl) - hariIniUtc()) / 86400000);
+        var s = selisih(tgl);
+        if (s === 0) return t + ' · hari ini';
         if (s === 1) return t + ' · besok';
         if (s > 1) return t + ' · ' + s + ' hari lagi';
+        if (s < 0) return t + ' · terlambat ' + (-s) + ' hari';
         return t;
     }
 
@@ -57,12 +60,12 @@ function mulaiLonceng() {
     }
     function gambarDaftar(dilihat) {
         if (!sudahMuat) { daftar.innerHTML = '<div class="lc-kosong">Memuat…</div>'; return; }
-        if (!rows.length) { daftar.innerHTML = '<div class="lc-kosong">Belum ada rencana kunjungan mendatang.</div>'; return; }
+        if (!rows.length) { daftar.innerHTML = '<div class="lc-kosong">Belum ada rencana kunjungan.</div>'; return; }
         daftar.innerHTML = rows.map(function(r) {
             var tag = link ? 'a' : 'div';
             return '<' + tag + ' class="lc-item' + (dilihat[idRow(r)] ? '' : ' baru') + '"' + (link ? ' href="' + esc(link) + '"' : '') + '>' +
                 '<b>' + esc(r.nasabah || 'Rencana kunjungan') + '</b>' +
-                '<span class="lc-tgl">' + labelTgl(r.tanggal) + (r.ao ? ' · ' + esc(r.ao) : '') + '</span>' +
+                '<span class="lc-tgl' + (selisih(r.tanggal) < 0 ? ' telat' : '') + '">' + labelTgl(r.tanggal) + (r.ao ? ' · ' + esc(r.ao) : '') + '</span>' +
                 (r.keterangan ? '<span class="lc-ket">' + esc(r.keterangan) + '</span>' : '') + '</' + tag + '>';
         }).join('');
     }

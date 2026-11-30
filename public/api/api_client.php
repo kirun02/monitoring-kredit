@@ -5,6 +5,13 @@
  *   2) panggil endpoint dengan tanda tangan HMAC-SHA512 (skema Api_core::validateToken)
  *   3) isi request dan respons DIENKRIPSI (AES-256-GCM, MonCrypto)
  *
+ * =====================================================================
+ * CATATAN PERBAIKAN (cari tanda "[FIX-" di file ini) - HANYA di function api_call() aktif
+ * =====================================================================
+ * [FIX-LOG-28] api_call() menyisipkan client_ip (IP asli pengguna) dan username (operator yang login) ke dalam
+ *              payload TERENKRIPSI. API lokal memakainya untuk kolom ip_address dan username di log_general.
+ *              Tanpa ini log API selalu mencatat IP server hosting dan username kosong untuk aksi non-login.
+ *
  * Pemakaian:
  *   $data = api_call('login', ['username' => $u, 'password' => $p]);          // endpoint Login
  *   $data = api_call('dashboard', ['params' => ['banding' => 'kemarin']]);    // endpoint monitoring
@@ -140,6 +147,11 @@ function api_path($jenis)
  */
 function api_call($jenis, array $isi = [], $path = null, $timeout = null)
 {
+    // [FIX-LOG-28] konteks untuk log API (ikut terenkripsi). Sesuaikan 'username'/'nama' dengan isi auth_user() milikmu.
+    $u = function_exists('auth_user') ? auth_user() : null;
+    if (!isset($isi['client_ip']) && function_exists('auth_ip')) $isi['client_ip'] = auth_ip();
+    if (!isset($isi['username']) && is_array($u))                $isi['username']  = $u['username'] ?? $u['nama'] ?? null;
+
     $c      = api_cfg();
     $path   = $path ?: api_path($jenis);        // tadinya: $path ?: $c['path_data']
     $crypto = new MonCrypto($c['enc_key']);

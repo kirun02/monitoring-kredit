@@ -15,10 +15,12 @@ function flash(string $cat, string $msg): void { $_SESSION['flash'][] = [$cat, $
 function redirect(string $to) { header('Location: ' . $to); exit; }
 
 // ---------- tracker lokasi AO: hanya akun ber-kode_ao; script dimuat di semua halaman (assets/tracker.js) ----------
-const TRACKER_INTERVAL_DETIK = 1800;            // kirim lokasi tiap 30 menit
-const TRACKER_JAM_AWAL       = 7;               // jam kerja (WIB), awal termasuk, akhir tidak
-const TRACKER_JAM_AKHIR      = 18;
+const TRACKER_INTERVAL_DETIK = 900;            // kirim lokasi tiap 15 menit
+const TRACKER_JAM_AWAL       = 6;               // jam kerja (WIB), awal termasuk, akhir tidak
+const TRACKER_JAM_AKHIR      = 20;
 const TRACKER_HARI           = [1, 2, 3, 4, 5, 6];   // 1 = Senin ... 7 = Minggu
+const TRACKER_WAJIB_GPS      = true;            // true: pada jam kerja layar ditutup sampai izin lokasi diberikan dan GPS menyala
+const TRACKER_HANYA_MOBILE   = true;            // true: PC/laptop tidak dilacak dan tidak diblokir
 
 function tracker_script_html(): string {
     if (defined('PUBLIC_PAGE')) return '';
@@ -26,7 +28,8 @@ function tracker_script_html(): string {
     if (!is_array($u) || trim((string)($u['kode_ao'] ?? '')) === '') return '';
     return '<script src="assets/tracker.js?v=1" defer data-url="api/api_tracking.php" data-csrf="' . h(csrf_token()) . '"'
          . ' data-uid="' . h((string)($u['id'] ?? '')) . '" data-interval="' . TRACKER_INTERVAL_DETIK . '"'
-         . ' data-jam="' . TRACKER_JAM_AWAL . '-' . TRACKER_JAM_AKHIR . '" data-hari="' . implode(',', TRACKER_HARI) . '"></script>';
+         . ' data-jam="' . TRACKER_JAM_AWAL . '-' . TRACKER_JAM_AKHIR . '" data-hari="' . implode(',', TRACKER_HARI) . '"'
+         . ' data-wajib="' . (TRACKER_WAJIB_GPS ? '1' : '0') . '" data-mobile="' . (TRACKER_HANYA_MOBILE ? '1' : '0') . '" data-logout="logout.php"></script>';
 }
 
 /**
@@ -64,9 +67,9 @@ function page_head(string $title, string $active): void {
        . '<link rel="stylesheet" href="assets/mobile.css">'
        . '<link rel="stylesheet" href="assets/header-rapi.css?v=1">'
        . '<link rel="stylesheet" href="assets/sidebar.css?v=3">'
-       . '<link rel="stylesheet" href="assets/bell.css?v=2">'
+       . '<link rel="stylesheet" href="assets/bell.css?v=3">'
        . '<script src="assets/sidebar.js?v=3" defer></script>'
-       . '<script src="assets/bell.js?v=1" defer></script>' . tracker_script_html()
+       . '<script src="assets/bell.js?v=2" defer></script>' . tracker_script_html()
        . '</head><body class="ada-samping">'
        . '<header class="top">'
        . '<button type="button" class="sb-toggle" aria-controls="samping" aria-expanded="false" aria-label="Buka menu"><span class="sb-bar" aria-hidden="true"></span></button>'
