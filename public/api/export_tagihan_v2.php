@@ -384,7 +384,10 @@ try {
             $wajibTot    = $tungAwalTot;                              // yang harus dibayar = total tunggakan di baseline (sudah mencakup kewajiban bulan ini bila belum dibayar)
             $selisihByr  = $bayarIni - $wajibTot;                    // dibandingkan TOTAL (pokok + bunga), bukan per komponen
             $hanyaKwBlnIni = $in1 && $tungAwalTot <= ($kwP + $kwB) + 0.5;      // tunggakan di data hanya kewajiban bulan ini (tidak ada tunggakan lama)
-            if ($bayarIni > 0 && $selisihByr > 0.5)        $status = 'Bayar lebih';
+            // [FIX-STATUS] tunggakan baseline 0 (angsuran bulan ini sudah tertutup) lalu membayar sebesar satu angsuran = bayar di muka (pola normal debitur yang selalu bayar 1 bulan lebih awal).
+            // 'Bayar lebih' dipakai bila melebihi satu angsuran, atau bila masih ada tunggakan baseline tetapi pembayaran melampauinya.
+            $dimuka = $in1 && $tungAwalTot <= 0.5 && $bayarIni <= ($kwP + $kwB) + 0.5;
+            if ($bayarIni > 0 && $selisihByr > 0.5)        $status = $dimuka ? 'Bayar di muka' : 'Bayar lebih';
             elseif ($bayarIni > 0 && $selisihByr >= -0.5)  $status = 'Sudah bayar';
             elseif ($bayarIni > 0)                         $status = 'Kurang bayar';
             elseif ($wajibTot <= 0.5)                      $status = 'Tidak ada tunggakan';
@@ -441,7 +444,7 @@ try {
         '• Sudah dibayar (bln ini) = pembayaran pokok dan bunga bulan ini sampai posisi ' . $fmt($d['posisi_akhir']) . '. Sisa tunggakan Total = Tunggakan + Kewajiban Total dikurangi Sudah dibayar (tidak kurang dari 0).',
         '• Tanggal bayar terakhir hanya terisi bila debitur sudah membayar bulan ini.',
         '• Telepon dan Kunjungan = catatan aktivitas AO pada debitur tersebut.',
-        '• Status (pembayaran bulan ini dibandingkan dengan Tunggakan Total di baseline; pokok dan bunga dijumlah): Sudah bayar = pembayaran sama dengan tunggakan. Bayar lebih = pembayaran lebih besar dari tunggakan, termasuk angsuran yang sudah dibayar lebih awal (tunggakan 0 tetapi ada pembayaran bulan ini, berarti yang dibayar adalah angsuran bulan berikutnya). Kurang bayar = ada pembayaran tetapi masih kurang dari tunggakan. Belum bayar = belum ada pembayaran. Tidak ada tunggakan = tunggakan 0 dan belum ada pembayaran. Belum jatuh tempo (abu-abu) = tunggakan di data hanya kewajiban bulan ini, angsuran jatuh tiap bulan pada tanggal yang sama dengan tanggal pinjam, tanggal itu masih setelah tanggal data terakhir (' . $fmt($d['posisi_akhir']) . '), dan belum ada pembayaran.',
+        '• Status (pembayaran bulan ini dibandingkan dengan Tunggakan Total di baseline; pokok dan bunga dijumlah): Sudah bayar = pembayaran sama dengan tunggakan. Bayar di muka = tunggakan 0 (angsuran bulan ini sudah tertutup) dan pembayaran bulan ini sebesar satu angsuran atau kurang, berarti yang dibayar adalah angsuran bulan berikutnya. Bayar lebih = pembayaran lebih besar dari tunggakan dan lebih dari satu angsuran di muka. Kurang bayar = ada pembayaran tetapi masih kurang dari tunggakan. Belum bayar = belum ada pembayaran. Tidak ada tunggakan = tunggakan 0 dan belum ada pembayaran. Belum jatuh tempo (abu-abu) = tunggakan di data hanya kewajiban bulan ini, angsuran jatuh tiap bulan pada tanggal yang sama dengan tanggal pinjam, tanggal itu masih setelah tanggal data terakhir (' . $fmt($d['posisi_akhir']) . '), dan belum ada pembayaran.',
         '• Debitur yang sudah lunas tidak ada di lembar ini, lihat Rincian 3 Pelunasan.',
     ];
     if (!$tgOk)   $cat12[] = '• Data tunggakan belum ada di posisi terakhir, jadi kolom Sisa tunggakan kosong.';

@@ -35,7 +35,7 @@ page_head('Undian', 'undian');
     </section>
 
     <section class="card un-kontrol" id="unKontrol">
-        <div class="sub">Ketik nama hadiah (mis. Paket 1), atau pilih dari hadiah yang sudah pernah diundi.</div>
+        <div class="sub">Pilih hadiah di bawah (sisa jatah tampil di tiap tombol), atau ketik nama hadiah secara manual.</div>
         <div class="un-hadiah" id="unHadiah" role="group" aria-label="Hadiah yang sudah pernah diundi"></div>
         <div class="un-aksi">
             <label class="f">Nama hadiah
@@ -65,5 +65,5 @@ page_head('Undian', 'undian');
 
 </div>
 
-<script src="assets/undian.js?v=2" data-csrf="<?= h(csrf_token()) ?>"></script>
+<script src="assets/undian.js?v=5" data-csrf="<?= h(csrf_token()) ?>"></script>
 <?php page_foot();

@@ -42,7 +42,8 @@ const AKTIF_KE_KODE = [
     'tanaru'            => 'web_tanaru',
     'sijangkung'        => 'web_sijangkung',
     'kegiatanao'        => 'web_lap_kegiatan_ao',
-    'undian'        => 'web_undian',
+    'undian'            => 'web_undian',
+    'surat_peringatan'  => 'web_surat_peringatan',
 ];
 
 function akses_kode_aktif(string $active): string

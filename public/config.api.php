@@ -24,6 +24,7 @@ return [
     'path_lokasi'       => '/api_monitoring/Lokasi_ao',
     'path_tracking'     => '/api_monitoring/Tracking',
     'path_undian'       => '/api_monitoring/Undian',
+    'path_sp'           => '/api_monitoring/Surat_peringatan',
     'api_key'           => $_ENV['MON_API_KEY'],
     'secret_key'        => $_ENV['MON_API_SECRET'],
     'hmac_key'          => $_ENV['MON_API_HMAC'],

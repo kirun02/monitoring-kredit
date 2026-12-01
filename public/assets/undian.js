@@ -6,6 +6,14 @@
     var CSRF = (document.currentScript && document.currentScript.getAttribute('data-csrf')) || '';
     var INFO = null, SIBUK = false, TIMER = null;
 
+    // katalog hadiah + sisa jatah datang dari server (INFO.katalog)
+    function katalog() { return (INFO && INFO.katalog) || []; }
+    function cariHadiah(nama) {
+        var n = String(nama).toLowerCase();
+        return katalog().filter(function (h) { return h.nama.toLowerCase() === n; })[0] || null;
+    }
+    function sisaHadiah(nama) { var h = cariHadiah(nama); return h ? h.sisa : null; }   // null = di luar daftar
+
     function $(id) { return document.getElementById(id); }
     function el(tag, cls, text) {
         var e = document.createElement(tag);
@@ -38,13 +46,21 @@
                 catch (e) {
                     // balasan bukan JSON (halaman login/error/404): tampilkan kode HTTP, isi lengkap ke console
                     console.error('undian_api.php HTTP ' + r.status + ':', t.slice(0, 1500));
-                    return { status: 'error', message: 'Server membalas HTTP ' + r.status + ' dan bukan JSON. Buka Console (F12) untuk detailnya.' };
+                    return { status: 'error', tak_pasti: true, message: 'Server membalas HTTP ' + r.status + ' dan bukan JSON. Buka Console (F12) untuk detailnya.' };
                 }
             });
         }).catch(function (e) {
             console.error('undian_api.php gagal:', e);
-            return { status: 'error', message: 'Tidak dapat menghubungi undian_api.php (jaringan putus atau berkas belum ada di server).' };
+            return { status: 'error', tak_pasti: true, message: 'Tidak dapat menghubungi undian_api.php (jaringan putus atau berkas belum ada di server).' };
         });
+    }
+
+    // geser halaman dengan mulus ke panggung kocokan (tanpa animasi bila perangkat meminta gerak dikurangi)
+    function gulirKePanggung() {
+        var p = document.querySelector('.un-panggung');
+        if (!p) return;
+        var kurangi = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        p.scrollIntoView({ behavior: kurangi ? 'auto' : 'smooth', block: 'center' });
     }
 
     // ---------- animasi putar ----------
@@ -69,24 +85,36 @@
         $('unSisa').textContent = INFO.sisa_peserta.toLocaleString('id-ID');
         $('unKontrol').classList.toggle('un-sembunyi', !INFO.boleh_tarik);
 
+        // isi otomatis hadiah berikutnya yang masih ada jatahnya (saat kosong atau jatah hadiah terpilih habis)
+        var kosong = !namaHadiah(), cur = cariHadiah(namaHadiah());
+        if (!SIBUK && (kosong || (cur && cur.sisa < 1))) {
+            var k = katalog().filter(function (h) { return h.sisa > 0; })[0];
+            if (k) {
+                $('unNamaHadiah').value = k.nama;
+                if (kosong) $('unLabel').textContent = 'Siap mengundi: ' + k.nama;
+            }
+        }
         gambarPilihan();
         aturTombol();
     }
 
-    // pilihan cepat = nama hadiah yang sudah pernah diundi; nama baru cukup diketik di kotak "Nama hadiah"
+    // pilihan = seluruh katalog hadiah (sisa jatah dari server); hadiah lama di luar daftar tetap tampil
     function gambarPilihan() {
         var wadah = $('unHadiah');
         wadah.textContent = '';
-        var daftar = INFO.hadiah || [];
+        var daftar = katalog().slice();
+        ((INFO && INFO.hadiah) || []).forEach(function (h) {
+            if (!cariHadiah(h.nama)) daftar.push({ nama: h.nama, qty: null, sisa: null });
+        });
         wadah.classList.toggle('un-sembunyi', !daftar.length);
         var sekarang = namaHadiah().toLowerCase();
         daftar.forEach(function (h) {
             var b = el('button', 'un-pilih');
             b.type = 'button';
-            b.disabled = SIBUK;
+            b.disabled = SIBUK || (h.sisa !== null && h.sisa < 1);
             b.setAttribute('aria-pressed', sekarang === h.nama.toLowerCase() ? 'true' : 'false');
             b.appendChild(el('b', null, h.nama));
-            b.appendChild(el('small', null, h.terpakai + ' pemenang sah'));
+            b.appendChild(el('small', null, h.sisa === null ? 'Di luar daftar' : (h.sisa < 1 ? 'Sudah habis' : 'Sisa ' + h.sisa + ' dari ' + h.qty)));
             b.addEventListener('click', function () { pilih(h.nama); });
             wadah.appendChild(b);
         });
@@ -108,11 +136,14 @@
 
     function aturTombol() {
         var maks = INFO ? Math.max(1, Math.min(INFO.maks_sekali_tarik || 10, INFO.sisa_peserta)) : 1;   // batas sekali tarik dari API
+        var sisaH = INFO ? sisaHadiah(namaHadiah()) : null;       // batas sisa jatah hadiah
+        if (sisaH !== null) maks = Math.max(1, Math.min(maks, sisaH));
         var j = $('unJumlah');
         j.max = maks;
         var v = parseInt(j.value, 10);
         if (!(v >= 1)) j.value = 1; else if (v > maks) j.value = maks;
-        $('unTarik').disabled = SIBUK || !INFO || namaHadiah().length < 2 || INFO.sisa_peserta < 1;
+        $('unTarik').disabled = SIBUK || !INFO || namaHadiah().length < 2 || INFO.sisa_peserta < 1
+            || sisaHadiah(namaHadiah()) === 0;
     }
 
     function renderPemenang(rows) {
@@ -180,6 +211,7 @@
         SIBUK = true; $('unNamaHadiah').disabled = true; aturTombol(); gambarPilihan(); pesan('');
         $('unPemenang').textContent = '';
         $('unLabel').textContent = 'Mengundi ' + hadiah + '…';
+        gulirKePanggung();
         mulaiPutar();
 
         var t0 = Date.now();
@@ -188,8 +220,10 @@
 
         if (r.status !== 'success') {
             berhenti(INFO.prefix + '****---');
-            $('unLabel').textContent = 'Undian tidak dilakukan.';
-            pesan(r.message || 'Undian gagal.', true);
+            $('unLabel').textContent = r.tak_pasti ? 'Status undian tidak pasti: cek daftar pemenang' : 'Undian tidak dilakukan.';
+            pesan(r.tak_pasti
+                ? (r.message || '') + ' Penarikan MUNGKIN sudah tersimpan: periksa Daftar pemenang di bawah SEBELUM menarik lagi.'
+                : (r.message || 'Undian gagal.'), true);
             selesai();
             await muat();
             return;
@@ -237,6 +271,7 @@
     $('unTarik').addEventListener('click', tarik);
     $('unNamaHadiah').addEventListener('input', ubahNama);
     $('unJumlah').addEventListener('change', aturTombol);
-    $('unCetak').addEventListener('click', function () { window.print(); });
+    // cetak = PDF (mPDF) dari api/export_undian.php, dibuka di tab baru; hak akses tetap diputuskan API
+    $('unCetak').addEventListener('click', function () { window.open('api/export_undian.php?format=pdf', '_blank', 'noopener'); });
     muat();
 })();
