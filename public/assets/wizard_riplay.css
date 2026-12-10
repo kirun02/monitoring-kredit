@@ -1,0 +1,61 @@
+/* Wizard RIPLAY. Semua aturan dibatasi di bawah .wiz (atau .atas) supaya tidak bentrok dengan riplay.css / tata letak situs. */
+.wiz{color-scheme:light;--bg:#f2f6f5;--ink:#14282a;--hijau:#0f6b62;--hijau-tua:#12302d;--garis:#b9cbc7;--garis-tipis:#dfe7e5;--abu:#5b6b6c;--merah:#b3261e;--kartu:#fff;--on-hijau:#fff}
+.wiz,.wiz *{box-sizing:border-box}
+.wiz{width:100%;max-width:none;margin:0;padding:0 0 40px;color:var(--ink);font:14px/1.45 "Noto Sans","Segoe UI",system-ui,sans-serif}
+.wiz h1{font-size:24px;margin:8px 0 18px}
+.wiz h2{font-size:15px;color:var(--hijau);margin:0 0 12px}
+.wiz .kartu{background:var(--kartu);border:1px solid var(--garis);border-radius:10px;padding:18px;margin-bottom:14px}
+.wiz .langkah{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
+.wiz .langkah div{padding:8px 4px;border-bottom:4px solid var(--garis-tipis);color:var(--abu);font-size:13px}
+.wiz .langkah div.on{color:var(--ink);font-weight:700;border-color:var(--hijau)}
+.wiz .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:12px}
+.wiz .grid .lebar{grid-column:1/-1}
+.wiz label{display:block;font-size:13px;margin-bottom:4px}
+.wiz input,.wiz select,.wiz textarea{width:100%;padding:10px;border:1px solid var(--garis);border-radius:8px;background:var(--kartu);color:var(--ink);font:inherit}
+.wiz input[type=file]{padding:7px}
+.wiz input[type=checkbox]{width:auto;margin-right:8px}
+.wiz :focus-visible{outline:2px solid var(--hijau);outline-offset:1px}
+.wiz .baris{display:flex;gap:10px;align-items:flex-end}
+.wiz .baris>div{flex:1}
+.wiz .baris>button{flex:none}
+.wiz .cek{display:flex;align-items:flex-start;margin:6px 0;font-size:13px}
+.wiz .cek input{margin-top:3px}
+.wiz .bantu{color:var(--abu);font-size:13px;margin:6px 0 10px}
+.wiz .galat{color:var(--merah);font-size:13px;margin:8px 0;min-height:1em}
+.wiz button,.wiz .tombol{font:inherit;padding:10px 16px;border:1px solid var(--garis);border-radius:8px;background:var(--kartu);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
+.wiz button.utama,.wiz .tombol.utama{background:var(--hijau);border-color:var(--hijau);color:var(--on-hijau)}
+.wiz button:disabled{opacity:.55;cursor:default}
+.wiz .aksi{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.wiz table{width:100%;border-collapse:collapse}
+.wiz th,.wiz td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--garis-tipis);vertical-align:middle}
+.wiz .ringkas th{width:38%;font-weight:700}
+.wiz .tabel-geser{overflow-x:auto}
+.wiz .ttd-tiga{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.wiz .ttd-tiga h3{margin:0 0 6px;font-size:15px}
+.wiz .pad{width:100%;height:150px;border:1.5px dashed var(--hijau);border-radius:10px;touch-action:none;background:#fff;display:block}
+.wiz .pad-kosong{height:150px;border:1.5px dashed var(--garis);border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;color:var(--abu)}
+.wiz .pad-kotak{position:relative}
+.wiz .pad-kotak .petunjuk{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#6b7a7b;pointer-events:none}
+.wiz .pad-kotak.terisi .petunjuk{display:none}
+.wiz .pad-kotak+button{margin-top:8px}
+.wiz .lencana{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--garis)}
+.wiz .lencana.disetujui{color:var(--hijau);border-color:var(--hijau)}
+.wiz .lencana.menunggu_pimpinan{color:#8a5a00;border-color:#c99a2e}
+.wiz .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:12px;color:var(--abu)}
+.wiz dialog{max-width:760px;width:calc(100% - 24px);border:1px solid var(--garis);border-radius:12px;background:var(--kartu);color:var(--ink);padding:20px}
+.wiz dialog::backdrop{background:rgba(0,0,0,.45)}
+.wiz dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 14px}
+.wiz dt{font-weight:700}.wiz dd{margin:0}
+.wiz .foto-baris{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.wiz .foto-baris figure{margin:0;width:150px}
+.wiz .foto-baris img{width:100%;height:110px;object-fit:cover;border:1px solid var(--garis);border-radius:8px;background:#fff}
+.wiz .foto-baris figcaption{font-size:12px;color:var(--abu)}
+.wiz .sukses{text-align:center;padding:26px 10px}
+.wiz .sukses .nomor{font-size:22px;font-weight:700;color:var(--hijau);margin:6px 0 14px}
+.wiz [hidden]{display:none!important}
+@media (max-width:640px){.wiz .langkah div{font-size:11px}.wiz .baris{flex-wrap:wrap}}
+.wiz label.foto-zone{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:150px;padding:14px;text-align:center;border:2px dashed var(--garis);border-radius:10px;cursor:pointer}
+.wiz label.foto-zone:hover{border-color:var(--hijau)}
+.wiz .foto-zone svg{width:34px;height:34px;color:var(--hijau)}
+.wiz .foto-zone span{font-size:12px;color:var(--abu)}
+.wiz .foto-prev img{display:block;width:100%;height:150px;object-fit:contain;border:1px solid var(--garis);border-radius:10px;margin-bottom:8px}

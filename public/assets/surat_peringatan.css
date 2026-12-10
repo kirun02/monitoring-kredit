@@ -26,3 +26,47 @@
 
 .sp-pdf { width: min(960px, 98vw); height: 94vh; }
 .sp-pdf iframe { width: 100%; height: calc(94vh - 58px); border: 0; }
+
+/* ---------- daftar debitur: rapi dan responsif ---------- */
+.sp-list { container-type: inline-size; min-width: 0; }
+.sp-list #tbl { width: 100% !important; }
+.sp-list #tbl th, .sp-list #tbl td { padding: 10px 8px; vertical-align: top; white-space: normal; }
+.sp-list #tbl td:first-child { width: 32%; overflow-wrap: anywhere; }
+.sp-list #tbl td:nth-child(3) { white-space: nowrap; text-align: right; }
+.sp-rek, .sp-alamat { display: block; font-size: 12px; color: #5f6b7a; line-height: 1.45; }
+.sp-rek { margin: 2px 0; }
+.sp-aksi { display: flex; flex-direction: column; gap: 6px; }
+.sp-aksi .btn { white-space: nowrap; font-size: 12px; padding: 6px 10px; }
+
+/* area tabel sempit (HP, tablet, layar terbagi): tiap debitur jadi satu kartu */
+@container (max-width: 860px) {
+    .sp-list #tbl, .sp-list #tbl tbody { display: block; }
+    .sp-list #tbl thead { display: none; }
+    .sp-list #tbl tbody tr { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; padding: 12px; margin-bottom: 10px; border: 1px solid #dde3ec; border-radius: 10px; }
+    .sp-list #tbl tbody td { display: block; min-width: 0; padding: 0; border: 0; text-align: left; }
+    .sp-list #tbl tbody td:first-child, .sp-list #tbl tbody td:last-child { grid-column: 1 / -1; width: auto; }
+    .sp-list #tbl tbody td:nth-child(3) { text-align: left; }
+    .sp-list #tbl tbody td:nth-child(n+2):nth-child(-n+5)::before { display: block; font-size: 11px; color: #6b7686; margin-bottom: 2px; }
+    .sp-list #tbl tbody td:nth-child(2)::before { content: "Hari tunggak"; }
+    .sp-list #tbl tbody td:nth-child(3)::before { content: "Tunggakan (Rp)"; }
+    .sp-list #tbl tbody td:nth-child(4)::before { content: "Pemberitahuan"; }
+    .sp-list #tbl tbody td:nth-child(5)::before { content: "Panggilan"; }
+    .sp-aksi { flex-direction: row; flex-wrap: wrap; }
+    .sp-aksi .btn { flex: 1; }
+}
+
+/* halaman surat peringatan: kolomnya Debitur, Kolek, Hari, Tunggakan, Status SP, Aksi */
+.sp-list.sp-sp #tbl td:nth-child(3) { text-align: left; }
+.sp-list.sp-sp #tbl td:nth-child(4) { white-space: nowrap; }
+.sp-list.sp-sp #tbl td:last-child .btn { white-space: nowrap; }
+
+@container (max-width: 860px) {
+    .sp-list.sp-sp #tbl tbody tr { grid-template-columns: auto auto 1fr; }
+    .sp-list.sp-sp #tbl tbody td:nth-child(4) { text-align: left !important; }
+    .sp-list.sp-sp #tbl tbody td:nth-child(5) { grid-column: 1 / -1; }
+    .sp-list.sp-sp #tbl tbody td:nth-child(2)::before { content: "Kolek"; }
+    .sp-list.sp-sp #tbl tbody td:nth-child(3)::before { content: "Hari tunggak"; }
+    .sp-list.sp-sp #tbl tbody td:nth-child(4)::before { content: "Tunggakan (Rp)"; }
+    .sp-list.sp-sp #tbl tbody td:nth-child(5)::before { content: "Status SP"; }
+    .sp-list.sp-sp #tbl tbody td:last-child .btn { width: 100%; }
+}

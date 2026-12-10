@@ -6,7 +6,7 @@ $SP = require __DIR__ . '/sp_config.php';
 
 page_head('Surat peringatan', 'surat_peringatan');
 ?>
-<link rel="stylesheet" href="assets/surat_peringatan.css">
+<link rel="stylesheet" href="assets/surat_peringatan.css?v=3">
 
 <div>
     <h1>Surat peringatan</h1>
@@ -33,7 +33,7 @@ page_head('Surat peringatan', 'surat_peringatan');
     <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:baseline;margin-bottom:8px">
         <b>Daftar debitur</b><span class="muted" id="jumlah"></span>
     </div>
-    <div class="scroll">
+    <div class="scroll sp-list sp-sp">
         <table id="tbl" class="tl" style="width:100%">
             <thead><tr><th>Debitur</th><th>Kolek</th><th>Hari</th><th>Tunggakan (Rp)</th><th>Status SP</th><th></th></tr></thead>
             <tbody><tr><td colspan="6" class="muted">Memuat…</td></tr></tbody>
@@ -189,6 +189,14 @@ page_head('Surat peringatan', 'surat_peringatan');
             }).then(function() { $('btnFilter').disabled = false; });
         }
 
+        // alamat dari server: "jalan,kelurahan,kecamatan,kota" -> jalan dan wilayah di baris terpisah
+        function selAlamat(a) {
+            var p = String(a || '').split(',').map(function(t) { return t.trim(); }).filter(Boolean);
+            if (!p.length) return '';
+            var n = p.length >= 4 ? p.length - 3 : 1;
+            return '<span class="sp-alamat">' + esc(p.slice(0, n).join(', ')) + '</span>' +
+                (p.length > n ? '<span class="sp-alamat">' + esc(p.slice(n).join(', ')) + '</span>' : '');
+        }
         function gambarBaris(x, i) {
             var total = (+x.tungPokok || 0) + (+x.tungBung || 0) + (+x.denda || 0);
             var ada = {};
@@ -202,7 +210,7 @@ page_head('Surat peringatan', 'surat_peringatan');
                 ? '<button type="button" class="btn primary" data-buat="' + i + '">Buat SP-' + x.sp_berikut + '</button>'
                 : '<span class="muted">Selesai</span>';
             var tunggu = x.menunggu_batas ? '<div class="sp-wait">Batas SP sebelumnya belum lewat</div>' : '';
-            return '<tr><td class="wrap"><b>' + esc(x.nama) + '</b><br><span class="muted">' + esc(x.rekening) + (x.alamat ? ' · ' + esc(x.alamat) : '') + '</span></td>' +
+            return '<tr><td class="wrap"><b>' + esc(x.nama) + '</b><span class="sp-rek">' + esc(x.rekening) + '</span>' + selAlamat(x.alamat) + '</td>' +
                 '<td>' + esc(x.kolek) + '</td><td>' + esc(x.hari) + '<br><span class="muted">' + esc(x.xnunggak) + 'x</span></td>' +
                 '<td style="text-align:right">' + rp(total) + '</td>' +
                 '<td><div class="sp-badges">' + badges + '</div>' + tunggu + '</td><td>' + aksi + '</td></tr>';

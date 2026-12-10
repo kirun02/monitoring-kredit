@@ -9,11 +9,13 @@
 return [
     'bank'       => 'PT BPR DELTA ARTHA KENCANA',
     'kota'       => 'Malang',
+    'batas_hari_pemberitahuan' => 7,
+    'tempat' => 'PT BPR Delta Artha Kencana, Jl. Raya Kebonagung No. 23, Pakisaji, Kabupaten Malang',
+    'kontak' => 'Telp. (0341) 831831',
     'batas_hari' => [1 => 5, 2 => 7, 3 => 7],
     'pejabat'    => [
         ['nama' => 'Drs. Ec. Teguh',    'jabatan' => 'Direktur Utama'],
         ['nama' => 'Erlyana H, A.Md',   'jabatan' => 'Direktur'],
-        ['nama' => 'Andi Wijaya',       'jabatan' => 'Kepala Bagian Kredit'],
     ],
     'path_sp'    => '/api_monitoring/Surat_peringatan',
 ];

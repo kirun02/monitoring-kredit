@@ -1,21 +1,56 @@
-/* Gaya formulir RIPLAY (dipakai semua halaman RIPLAY produk) */
-.rp-form .rp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px 18px; }
-.rp-form .rp-grid .full { grid-column: 1 / -1; }
-.rp-form input[type=text], .rp-form input[type=date], .rp-form input[type=number], .rp-form textarea {
-    width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid #c5d3d1; border-radius: 8px; font: inherit; background: #fff;
-}
-.rp-form textarea { min-height: 64px; resize: vertical; }
-.rp-form select { width: 100%; box-sizing: border-box; padding: 9px 11px; border: 1px solid #c5d3d1; border-radius: 8px; font: inherit; background: #fff; }
-.rp-form input:focus, .rp-form textarea:focus, .rp-form select:focus { outline: 3px solid rgba(15, 107, 99, .25); border-color: #0F6B63; }
-.rp-opsi { display: flex; flex-wrap: wrap; gap: 8px 18px; padding-top: 6px; }
-.rp-opsi label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.rp-judul { margin: 0 0 12px; font-size: 1.05rem; color: #0F6B63; }
-.rp-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin-bottom: 10px; }
-.rp-kpi div { background: #F3F7F6; border-radius: 10px; padding: 10px 12px; }
-.rp-kpi b { display: block; font-size: 1.05rem; }
-#tblSim { width: 100%; border-collapse: collapse; margin-top: 8px; }
-#tblSim th, #tblSim td { padding: 5px 8px; border-bottom: 1px solid #e1e8e7; text-align: right; }
-#tblSim th:first-child, #tblSim td:first-child { text-align: center; }
-#tblSim thead th { background: #0F6B63; color: #fff; }
-#angsLainBox:not([hidden]) { display: grid; gap: 8px; margin-top: 8px; }
-.rp-aksi { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+/* Wizard RIPLAY (selalu terang, area konten situs berlatar terang; tidak mengikuti mode gelap perangkat). Semua aturan dibatasi di bawah .wiz (atau .atas) supaya tidak bentrok dengan riplay.css / tata letak situs. */
+.wiz{--bg:#f2f6f5;--ink:#14282a;--hijau:#0f6b62;--hijau-tua:#12302d;--garis:#b9cbc7;--garis-tipis:#dfe7e5;--abu:#5b6b6c;--merah:#b3261e;--kartu:#fff;--on-hijau:#fff}
+.wiz,.wiz *{box-sizing:border-box}
+.wiz{max-width:1000px;margin:0 auto;padding:0 0 40px;color:var(--ink);font:14px/1.45 "Noto Sans","Segoe UI",system-ui,sans-serif}
+.wiz h1{font-size:24px;margin:8px 0 18px}
+.wiz h2{font-size:15px;color:var(--hijau);margin:0 0 12px}
+.wiz .kartu{background:var(--kartu);border:1px solid var(--garis);border-radius:10px;padding:18px;margin-bottom:14px}
+.wiz .langkah{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
+.wiz .langkah div{padding:8px 4px;border-bottom:4px solid var(--garis-tipis);color:var(--abu);font-size:13px}
+.wiz .langkah div.on{color:var(--ink);font-weight:700;border-color:var(--hijau)}
+.wiz .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:12px}
+.wiz .grid .lebar{grid-column:1/-1}
+.wiz label{display:block;font-size:13px;margin-bottom:4px}
+.wiz input,.wiz select,.wiz textarea{width:100%;padding:10px;border:1px solid var(--garis);border-radius:8px;background:var(--kartu);color:var(--ink);font:inherit}
+.wiz input[type=file]{padding:7px}
+.wiz input[type=checkbox]{width:auto;margin-right:8px}
+.wiz :focus-visible{outline:2px solid var(--hijau);outline-offset:1px}
+.wiz .baris{display:flex;gap:10px;align-items:flex-end}
+.wiz .baris>div{flex:1}
+.wiz .baris>button{flex:none}
+.wiz .cek{display:flex;align-items:flex-start;margin:6px 0;font-size:13px}
+.wiz .cek input{margin-top:3px}
+.wiz .bantu{color:var(--abu);font-size:13px;margin:6px 0 10px}
+.wiz .galat{color:var(--merah);font-size:13px;margin:8px 0;min-height:1em}
+.wiz button,.wiz .tombol{font:inherit;padding:10px 16px;border:1px solid var(--garis);border-radius:8px;background:var(--kartu);color:var(--ink);cursor:pointer;text-decoration:none;display:inline-block}
+.wiz button.utama,.wiz .tombol.utama{background:var(--hijau);border-color:var(--hijau);color:var(--on-hijau)}
+.wiz button:disabled{opacity:.55;cursor:default}
+.wiz .aksi{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.wiz table{width:100%;border-collapse:collapse}
+.wiz th,.wiz td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--garis-tipis);vertical-align:middle}
+.wiz .ringkas th{width:38%;font-weight:700}
+.wiz .tabel-geser{overflow-x:auto}
+.wiz .ttd-tiga{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.wiz .ttd-tiga h3{margin:0 0 6px;font-size:15px}
+.wiz .pad{width:100%;height:150px;border:1.5px dashed var(--hijau);border-radius:10px;touch-action:none;background:#fff;display:block}
+.wiz .pad-kosong{height:150px;border:1.5px dashed var(--garis);border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;color:var(--abu)}
+.wiz .pad-kotak{position:relative}
+.wiz .pad-kotak .petunjuk{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#6b7a7b;pointer-events:none}
+.wiz .pad-kotak.terisi .petunjuk{display:none}
+.wiz .pad-kotak+button{margin-top:8px}
+.wiz .lencana{display:inline-block;padding:2px 9px;border-radius:99px;font-size:12px;border:1px solid var(--garis)}
+.wiz .lencana.disetujui{color:var(--hijau);border-color:var(--hijau)}
+.wiz .lencana.menunggu_pimpinan{color:#8a5a00;border-color:#c99a2e}
+.wiz .pager{display:flex;gap:8px;align-items:center;justify-content:flex-end;margin-top:12px;color:var(--abu)}
+.wiz dialog{max-width:760px;width:calc(100% - 24px);border:1px solid var(--garis);border-radius:12px;background:var(--kartu);color:var(--ink);padding:20px}
+.wiz dialog::backdrop{background:rgba(0,0,0,.45)}
+.wiz dl{display:grid;grid-template-columns:max-content 1fr;gap:6px 16px;margin:0 0 14px}
+.wiz dt{font-weight:700}.wiz dd{margin:0}
+.wiz .foto-baris{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.wiz .foto-baris figure{margin:0;width:150px}
+.wiz .foto-baris img{width:100%;height:110px;object-fit:cover;border:1px solid var(--garis);border-radius:8px;background:#fff}
+.wiz .foto-baris figcaption{font-size:12px;color:var(--abu)}
+.wiz .sukses{text-align:center;padding:26px 10px}
+.wiz .sukses .nomor{font-size:22px;font-weight:700;color:var(--hijau);margin:6px 0 14px}
+.wiz [hidden]{display:none!important}
+@media (max-width:640px){.wiz .langkah div{font-size:11px}.wiz .baris{flex-wrap:wrap}}

@@ -44,6 +44,11 @@ const AKTIF_KE_KODE = [
     'kegiatanao'        => 'web_lap_kegiatan_ao',
     'undian'            => 'web_undian',
     'surat_peringatan'  => 'web_surat_peringatan',
+    'wizard_riplay'     => 'web_wizard_riplay',
+    'riwayat_riplay'    => 'web_riwayat_riplay',
+    'jatuh_tempo'       => 'web_jatuh_tempo',
+    'wizard_analisa'    => 'web_wizard_analisa',
+    'surat_lain'        => 'web_surat_lain',
 ];
 
 function akses_kode_aktif(string $active): string
