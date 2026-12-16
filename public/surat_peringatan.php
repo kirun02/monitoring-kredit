@@ -6,7 +6,7 @@ $SP = require __DIR__ . '/sp_config.php';
 
 page_head('Surat peringatan', 'surat_peringatan');
 ?>
-<link rel="stylesheet" href="assets/surat_peringatan.css?v=3">
+<link rel="stylesheet" href="assets/surat_peringatan.css">
 
 <div>
     <h1>Surat peringatan</h1>
@@ -33,7 +33,7 @@ page_head('Surat peringatan', 'surat_peringatan');
     <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:baseline;margin-bottom:8px">
         <b>Daftar debitur</b><span class="muted" id="jumlah"></span>
     </div>
-    <div class="scroll sp-list sp-sp">
+    <div class="scroll">
         <table id="tbl" class="tl" style="width:100%">
             <thead><tr><th>Debitur</th><th>Kolek</th><th>Hari</th><th>Tunggakan (Rp)</th><th>Status SP</th><th></th></tr></thead>
             <tbody><tr><td colspan="6" class="muted">Memuat…</td></tr></tbody>
@@ -86,6 +86,18 @@ page_head('Surat peringatan', 'surat_peringatan');
                     <input class="fi" type="number" id="hari_bayar" name="hari_bayar" min="1" max="31" placeholder="1-31">
                 </div>
                 <div>
+                    <label class="lbl-f" for="pokok">Tunggakan pokok (Rp)</label>
+                    <input class="fi" id="pokok" name="pokok" inputmode="decimal" value="0">
+                </div>
+                <div>
+                    <label class="lbl-f" for="bunga">Tunggakan bunga (Rp)</label>
+                    <input class="fi" id="bunga" name="bunga" inputmode="decimal" value="0">
+                </div>
+                <div>
+                    <label class="lbl-f" for="denda">Tunggakan denda (Rp)</label>
+                    <input class="fi" id="denda" name="denda" inputmode="decimal" value="0">
+                </div>
+                <div>
                     <label class="lbl-f" for="lain">Kewajiban lainnya (Rp)</label>
                     <input class="fi" id="lain" name="lain" inputmode="decimal" value="0">
                 </div>
@@ -102,7 +114,8 @@ page_head('Surat peringatan', 'surat_peringatan');
                     <select class="fi" id="pejabat"></select>
                 </div>
             </div>
-            <p class="muted" style="margin-top:10px">Tunggakan pokok, bunga, dan denda diambil dari nominatif terbaru. Surat yang sudah diterbitkan tidak dapat diubah, hanya dicetak ulang.</p>
+            <p class="muted" style="margin-top:10px" id="totalSurat"></p>
+            <p class="muted" style="margin-top:10px">Tunggakan pokok, bunga, dan denda terisi dari nominatif terbaru dan boleh dikoreksi di atas (nilai asli dicatat di riwayat bila diubah). Surat yang sudah diterbitkan tidak dapat diubah, hanya dicetak ulang.</p>
         </form>
     </div>
     <div class="sp-f">
@@ -189,14 +202,6 @@ page_head('Surat peringatan', 'surat_peringatan');
             }).then(function() { $('btnFilter').disabled = false; });
         }
 
-        // alamat dari server: "jalan,kelurahan,kecamatan,kota" -> jalan dan wilayah di baris terpisah
-        function selAlamat(a) {
-            var p = String(a || '').split(',').map(function(t) { return t.trim(); }).filter(Boolean);
-            if (!p.length) return '';
-            var n = p.length >= 4 ? p.length - 3 : 1;
-            return '<span class="sp-alamat">' + esc(p.slice(0, n).join(', ')) + '</span>' +
-                (p.length > n ? '<span class="sp-alamat">' + esc(p.slice(n).join(', ')) + '</span>' : '');
-        }
         function gambarBaris(x, i) {
             var total = (+x.tungPokok || 0) + (+x.tungBung || 0) + (+x.denda || 0);
             var ada = {};
@@ -210,7 +215,7 @@ page_head('Surat peringatan', 'surat_peringatan');
                 ? '<button type="button" class="btn primary" data-buat="' + i + '">Buat SP-' + x.sp_berikut + '</button>'
                 : '<span class="muted">Selesai</span>';
             var tunggu = x.menunggu_batas ? '<div class="sp-wait">Batas SP sebelumnya belum lewat</div>' : '';
-            return '<tr><td class="wrap"><b>' + esc(x.nama) + '</b><span class="sp-rek">' + esc(x.rekening) + '</span>' + selAlamat(x.alamat) + '</td>' +
+            return '<tr><td class="wrap"><b>' + esc(x.nama) + '</b><br><span class="muted">' + esc(x.rekening) + (x.alamat ? ' · ' + esc(x.alamat) : '') + '</span></td>' +
                 '<td>' + esc(x.kolek) + '</td><td>' + esc(x.hari) + '<br><span class="muted">' + esc(x.xnunggak) + 'x</span></td>' +
                 '<td style="text-align:right">' + rp(total) + '</td>' +
                 '<td><div class="sp-badges">' + badges + '</div>' + tunggu + '</td><td>' + aksi + '</td></tr>';
@@ -270,6 +275,10 @@ page_head('Surat peringatan', 'surat_peringatan');
                 f.pk_nomor.value = cur['default'].pk_nomor || '';
                 f.pk_tgl.value = cur['default'].pk_tgl || '';
                 f.lain.value = '0';
+                f.pokok.value = String(+d.pokok || 0);
+                f.bunga.value = String(+d.bunga || 0);
+                f.denda.value = String(+d.denda || 0);
+                hitungTotal();
                 f.kota.value = cur['default'].kota || CFG.kota;
                 f.bank.value = cur['default'].bank || CFG.bank;
                 f.hari_bayar.value = '';
@@ -279,6 +288,17 @@ page_head('Surat peringatan', 'surat_peringatan');
                 f.nomor_surat.focus();
             }).catch(function() { flash(msgBox, false, 'Permintaan gagal. Periksa koneksi.'); });
         }
+
+        function num(v) { return parseFloat(String(v).replace(',', '.')) || 0; }
+        // total yang akan tertulis di surat; beri tanda bila ada angka yang berbeda dari nominatif
+        function hitungTotal() {
+            if (!cur) return;
+            var d = cur.debitur;
+            var t = num(f.pokok.value) + num(f.bunga.value) + num(f.denda.value) + num(f.lain.value);
+            var beda = Math.abs(num(f.pokok.value) - (+d.pokok || 0)) > 0.005 || Math.abs(num(f.bunga.value) - (+d.bunga || 0)) > 0.005 || Math.abs(num(f.denda.value) - (+d.denda || 0)) > 0.005;
+            $('totalSurat').textContent = 'Total di surat: Rp ' + rp(t) + (beda ? ' — ada angka yang diubah dari data nominatif' : '');
+        }
+        ['pokok', 'bunga', 'denda', 'lain'].forEach(function(k) { f[k].addEventListener('input', hitungTotal); });
 
         f.batas.addEventListener('input', function() { batasManual = true; });
         f.tgl_surat.addEventListener('change', function() {
@@ -296,6 +316,11 @@ page_head('Surat peringatan', 'surat_peringatan');
             if (!f.pk_tgl.value) { flash($('dlgMsg'), false, 'Tanggal Perjanjian Kredit wajib diisi.'); f.pk_tgl.focus(); return null; }
             if (!$('boxHari').hidden && !f.hari_bayar.value) { flash($('dlgMsg'), false, 'Tanggal bayar tiap bulan wajib diisi.'); f.hari_bayar.focus(); return null; }
             if (!f.kota.value.trim() || !f.bank.value.trim()) { flash($('dlgMsg'), false, 'Kota dan nama bank wajib diisi.'); return null; }
+            var angka = [['pokok', 'Tunggakan pokok'], ['bunga', 'Tunggakan bunga'], ['denda', 'Tunggakan denda'], ['lain', 'Kewajiban lainnya']];
+            for (var i = 0; i < angka.length; i++) {
+                var v = f[angka[i][0]].value.trim();
+                if (v !== '' && !/^\d{1,15}([.,]\d{1,2})?$/.test(v)) { flash($('dlgMsg'), false, angka[i][1] + ' harus berupa angka (tanpa titik pemisah ribuan).'); f[angka[i][0]].focus(); return null; }
+            }
             var pj = CFG.pejabat[$('pejabat').value];
             if (!pj) { flash($('dlgMsg'), false, 'Pilih pejabat penandatangan.'); $('pejabat').focus(); return null; }
 

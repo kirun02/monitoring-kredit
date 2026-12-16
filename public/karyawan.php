@@ -56,6 +56,8 @@ page_head('Data karyawan', 'karyawan');
                     <option value="ao">AO</option>
                     <option value="pimpinan">Pimpinan</option>
                     <option value="admin">Admin</option>
+                    <option value="main_risk">Main risk</option>
+                    <option value="kepatuhan">Kepatuhan</option>
                 </select>
             </div>
             <div class="kar-row" id="rowAo">
@@ -138,7 +140,7 @@ page_head('Data karyawan', 'karyawan');
 
         // ---------- bagian akun: Kode AO hanya untuk role AO; password wajib hanya untuk akun baru ----------
         function aturAkun() {
-            $('rowAo').hidden = f.role.value !== 'ao';
+            //$('rowAo').hidden = f.role.value !== 'ao';
             $('pwWajib').hidden = !perluPw;
             $('pwHint').textContent = perluPw ? '8–72 karakter.' : 'Kosongkan bila tidak ingin mengganti password. Isi password baru akan membuka akun yang terkunci.';
         }
@@ -301,8 +303,9 @@ page_head('Data karyawan', 'karyawan');
 
             var fd = new FormData(form);
             fd.set('aktif', f.aktif.checked ? '1' : '0');
-            if (f.role.value !== 'ao') fd.set('kode_ao', '');
+            //if (f.role.value !== 'ao') fd.set('kode_ao', '');
             if (fotoBlob) fd.set('foto', fotoBlob, 'foto.jpg');
+            console.log(f.kode_ao.value.trim())
 
             sending = true;
             btn.disabled = true;

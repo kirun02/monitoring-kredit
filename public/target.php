@@ -1,5 +1,5 @@
 <?php
-// Target AO per bulan: OS, realisasi, NOA, kunjungan, promosi, pasca kredit. Menu: web_target_ao.
+// Target karyawan per bulan: kredit (OS, realisasi, NOA baru, penagihan), tabungan, dan deposito. Menu: web_target_ao.
 // Tidak menyentuh database: data lewat api/api_target.php (proxy ke API Target_ao.php). Hak ubah diputuskan backend (role admin).
 require __DIR__ . '/lib.php';
 page_head('Target AO', 'target');
@@ -12,8 +12,8 @@ page_head('Target AO', 'target');
 </style>
 
 <div>
-    <h1>Target AO</h1>
-    <div class="sub">Target bulanan per AO. Angka abu-abu di kolom isian adalah target bulan lalu sebagai acuan. Kosong = belum ada target.</div>
+    <h1>Target karyawan</h1>
+    <div class="sub">Target bulanan per karyawan (yang memiliki kode AO): kredit, tabungan, dan deposito. Angka abu-abu di kolom isian adalah target bulan lalu sebagai acuan. Kosong = belum ada target.</div>
 </div>
 
 <div id="msg" aria-live="polite"></div>
@@ -27,10 +27,11 @@ page_head('Target AO', 'target');
     <div class="scroll">
         <table class="tl" style="width:100%">
             <thead><tr>
-                <th>AO</th><th class="num">OS sekarang</th><th class="num">Pembayaran bulan ini</th><th class="num">Target OS</th><th class="num">Target realisasi</th>
-                <th class="num">Target NOA baru</th><th class="num">Target penagihan</th><th id="thAksi"></th>
+                <th>Karyawan</th><th class="num">OS sekarang</th><th class="num">Pembayaran bulan ini</th><th class="num">Tabungan sekarang</th><th class="num">NOA tabungan baru</th><th class="num">Deposito sekarang</th><th class="num">NOA deposito baru</th>
+                <th class="num">Target OS</th><th class="num">Target realisasi</th><th class="num">Target NOA baru</th><th class="num">Target penagihan</th>
+                <th class="num">Target tabungan</th><th class="num">Target NOA tabungan</th><th class="num">Target deposito</th><th class="num">Target NOA deposito</th><th id="thAksi"></th>
             </tr></thead>
-            <tbody id="tbT"><tr><td colspan="8" class="muted">Memuat…</td></tr></tbody>
+            <tbody id="tbT"><tr><td colspan="16" class="muted">Memuat…</td></tr></tbody>
         </table>
     </div>
 </div>
@@ -38,8 +39,8 @@ page_head('Target AO', 'target');
 <input type="hidden" id="csrf" value="<?= h(csrf_token()) ?>">
 <script>
     (function() {
-        var KOL  = ['target_os', 'target_realisasi', 'target_noa', 'target_penagihan'],
-            LALU = ['lalu_os', 'lalu_realisasi', 'lalu_noa', 'lalu_penagihan'],
+        var KOL  = ['target_os', 'target_realisasi', 'target_noa', 'target_penagihan', 'target_tabungan', 'noa_tabungan', 'target_deposito', 'noa_deposito'],
+            LALU = ['lalu_os', 'lalu_realisasi', 'lalu_noa', 'lalu_penagihan', 'lalu_tabungan', 'lalu_noa_tabungan', 'lalu_deposito', 'lalu_noa_deposito'],
             fT = document.getElementById('fT'), tb = document.getElementById('tbT'), msgBox = document.getElementById('msg'),
             nf = new Intl.NumberFormat('id-ID'), boleh = false, seq = 0;
 
@@ -65,20 +66,24 @@ page_head('Target AO', 'target');
             tb.innerHTML = rows.length ? rows.map(function(r) {
                 var h = '<tr data-ao="' + esc(r.kode_ao) + '"><td>' + esc(r.nama) + '<div class="muted">' + esc(r.kode_ao) + '</div></td>' +
                         '<td class="num">' + (r.os_sekarang == null ? '<span class="muted">–</span>' : nf.format(r.os_sekarang)) + '</td>' +
-                        '<td class="num">' + (r.penagihan_sekarang == null ? '<span class="muted">–</span>' : nf.format(r.penagihan_sekarang)) + '</td>';
+                        '<td class="num">' + (r.penagihan_sekarang == null ? '<span class="muted">–</span>' : nf.format(r.penagihan_sekarang)) + '</td>' +
+                        '<td class="num">' + (r.tabungan_sekarang == null ? '<span class="muted">–</span>' : nf.format(r.tabungan_sekarang)) + '</td>' +
+                        '<td class="num">' + (r.noa_tabungan_sekarang == null ? '<span class="muted">–</span>' : nf.format(r.noa_tabungan_sekarang)) + '</td>' +
+                        '<td class="num">' + (r.deposito_sekarang == null ? '<span class="muted">–</span>' : nf.format(r.deposito_sekarang)) + '</td>' +
+                        '<td class="num">' + (r.noa_deposito_sekarang == null ? '<span class="muted">–</span>' : nf.format(r.noa_deposito_sekarang)) + '</td>';
                 KOL.forEach(function(k, i) { h += inp(k, r[k], r[LALU[i]]); });
                 return h + (boleh ? '<td><button type="button" class="btn simpan" disabled>Simpan</button></td>' : '<td></td>') + '</tr>';
-            }).join('') : '<tr><td colspan="8" class="muted">Tidak ada AO aktif.</td></tr>';
+            }).join('') : '<tr><td colspan="16" class="muted">Tidak ada karyawan aktif dengan kode AO.</td></tr>';
         }
         function muat(per) {
             var ini = ++seq;
-            tb.innerHTML = '<tr><td colspan="8" class="muted">Memuat…</td></tr>';
+            tb.innerHTML = '<tr><td colspan="16" class="muted">Memuat…</td></tr>';
             jfetch('api/api_target.php?aksi=baca' + (per ? '&periode=' + encodeURIComponent(per) : '')).then(function(d) {
                 if (ini !== seq) return;
                 boleh = !!d.boleh_ubah;
                 fT.elements.periode.value = d.periode;
                 render(d.rows || []);
-            }).catch(function(e) { if (ini === seq && e.message !== '401') { tb.innerHTML = '<tr><td colspan="8" class="muted">–</td></tr>'; msg(false, e.message); } });
+            }).catch(function(e) { if (ini === seq && e.message !== '401') { tb.innerHTML = '<tr><td colspan="16" class="muted">–</td></tr>'; msg(false, e.message); } });
         }
 
         // isian: hanya angka; diformat saat keluar dari kolom

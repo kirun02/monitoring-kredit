@@ -2,7 +2,7 @@
 /**
  * Proxy "Target AO" untuk target.php. TIDAK menyentuh database: semuanya lewat API Target_ao.php (terenkripsi).
  *   GET  ?aksi=baca&periode=YYYY-MM      daftar AO + target (kosong = periode data terakhir)
- *   POST ?aksi=simpan                    ao, periode, target_os, target_realisasi, target_noa, target_kunjungan, target_promosi, target_pasca, _csrf
+ *   POST ?aksi=simpan                    ao, periode, target_os, target_realisasi, target_noa, target_penagihan, target_tabungan, noa_tabungan, target_deposito, noa_deposito, _csrf
  *   POST ?aksi=salin                     periode, _csrf   (salin target bulan lalu)
  * Hak menu: 'web_target'. Hak UBAH diputuskan backend dari app_user.role. id_user selalu dari SESI login.
  * Letak: folder api/.
@@ -54,7 +54,7 @@ try {
         $ao = trim((string)($_POST['ao'] ?? ''));
         if (!preg_match('/^[A-Za-z0-9_.\-]{1,20}$/', $ao)) keluar(['error' => 'Kode AO tidak valid.'], 422);
         $isi = ['ao' => $ao, 'periode' => $per];
-        foreach (['target_os', 'target_realisasi', 'target_noa', 'target_penagihan'] as $k) {
+        foreach (['target_os', 'target_realisasi', 'target_noa', 'target_penagihan', 'target_tabungan', 'noa_tabungan', 'target_deposito', 'noa_deposito'] as $k) {
             if (!isset($_POST[$k])) continue;
             $s = trim((string)$_POST[$k]);
             if ($s !== '' && !ctype_digit($s)) keluar(['error' => 'Isi ' . $k . ' dengan angka bulat tanpa titik/koma.'], 422);

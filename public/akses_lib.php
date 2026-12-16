@@ -49,6 +49,9 @@ const AKTIF_KE_KODE = [
     'jatuh_tempo'       => 'web_jatuh_tempo',
     'wizard_analisa'    => 'web_wizard_analisa',
     'surat_lain'        => 'web_surat_lain',
+    'setting_analisa'   => 'web_setting_analisa',
+    'daftar_analisa'    => 'web_daftar_analisa',
+    'upload_deposito'   => 'web_upload_deposito',
 ];
 
 function akses_kode_aktif(string $active): string

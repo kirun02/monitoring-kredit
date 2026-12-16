@@ -5,12 +5,14 @@ require __DIR__ . '/lib.php';
 
 $SP = require __DIR__ . '/sp_config.php';
 
-page_head('Pemberitahuan dan panggilan', 'surat_lain');
+page_head('Pemberitahuan dan panggilan', 'surat_peringatan');
 ?>
-<link rel="stylesheet" href="assets/surat_peringatan.css?v=3">
+<link rel="stylesheet" href="assets/surat_peringatan.css">
 
 <div>
     <h1>Pemberitahuan tunggakan dan panggilan</h1>
+    <p class="muted">Debitur menunggak dari data nominatif terbaru. Pemberitahuan boleh diterbitkan berkali-kali; surat panggilan merujuk pemberitahuan terakhir secara otomatis, atau diisi manual bila belum ada.
+        <a href="surat_peringatan.php">Ke surat peringatan (SP-1/2/3)</a></p>
 </div>
 
 <div id="msg" aria-live="polite"></div>
@@ -33,23 +35,10 @@ page_head('Pemberitahuan dan panggilan', 'surat_lain');
     <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:baseline;margin-bottom:8px">
         <b>Daftar debitur</b><span class="muted" id="jumlah"></span>
     </div>
-    <div class="scroll sp-list">
+    <div class="scroll">
         <table id="tbl" class="tl" style="width:100%">
-            <thead>
-                <tr>
-                    <th>Debitur</th>
-                    <th>Hari</th>
-                    <th>Tunggakan (Rp)</th>
-                    <th>Pemberitahuan</th>
-                    <th>Panggilan</th>
-                    <th></th>
-                </tr>
-            </thead>
-            <tbody>
-                <tr>
-                    <td colspan="6" class="muted">Memuat…</td>
-                </tr>
-            </tbody>
+            <thead><tr><th>Debitur</th><th>Hari</th><th>Tunggakan (Rp)</th><th>Pemberitahuan</th><th>Panggilan</th><th></th></tr></thead>
+            <tbody><tr><td colspan="6" class="muted">Memuat…</td></tr></tbody>
         </table>
     </div>
     <div id="pg" style="display:none;align-items:center;justify-content:space-between;gap:8px;padding-top:10px">
@@ -104,6 +93,11 @@ page_head('Pemberitahuan dan panggilan', 'surat_lain');
                 <div data-untuk="pemberitahuan">
                     <label class="lbl-f" for="lain">Kewajiban lainnya (Rp)</label>
                     <input class="fi" id="lain" name="lain" inputmode="decimal" value="0">
+                </div>
+                <div data-untuk="pemberitahuan">
+                    <label class="lbl-f" for="total">Total tunggakan di surat (Rp)</label>
+                    <input class="fi" id="total" name="total" inputmode="decimal">
+                    <div class="muted" id="hintTotal">Terisi dari nominatif; ketik angka lain bila perlu.</div>
                 </div>
 
                 <!-- khusus panggilan -->
@@ -187,7 +181,7 @@ page_head('Pemberitahuan dan panggilan', 'surat_lain');
             fSp = document.getElementById('fSp'),
             f = fSp.elements,
             hal = 1, totalHal = 1, kata = '', minHari = 1, rows = [], status = {}, statusOk = true,
-            cur = null, batasManual = false, sending = false, pdfUrl = null;
+            cur = null, batasManual = false, totalManual = false, sending = false, pdfUrl = null;
 
         function $(id) { return document.getElementById(id); }
         function esc(s) {
@@ -263,20 +257,12 @@ page_head('Pemberitahuan dan panggilan', 'surat_lain');
         }
 
         // isi tiap kolom (dipakai DataTables dan tampilan cadangan)
-        // alamat dari server: "jalan,kelurahan,kecamatan,kota" -> jalan dan wilayah di baris terpisah
-        function selAlamat(a) {
-            var p = String(a || '').split(',').map(function(t) { return t.trim(); }).filter(Boolean);
-            if (!p.length) return '';
-            var n = p.length >= 4 ? p.length - 3 : 1;
-            return '<span class="sp-alamat">' + esc(p.slice(0, n).join(', ')) + '</span>' +
-                (p.length > n ? '<span class="sp-alamat">' + esc(p.slice(n).join(', ')) + '</span>' : '');
-        }
-        function selDebitur(x) { return '<b>' + esc(x.nama) + '</b><span class="sp-rek">' + esc(x.rekening) + '</span>' + selAlamat(x.alamat); }
+        function selDebitur(x) { return '<b>' + esc(x.nama) + '</b><br><span class="muted">' + esc(x.rekening) + (x.alamat ? ' · ' + esc(x.alamat) : '') + '</span>'; }
         function selHari(x) { return esc(x.hari) + '<br><span class="muted">' + esc(x.xnunggak) + 'x</span>'; }
         function selTunggak(x) { return rp((+x.tungPokok || 0) + (+x.tungBung || 0) + (+x.denda || 0)); }
         function selLencana(x, jenis) { return '<div class="sp-badges">' + lencana(status[x.rekening] || [], jenis) + '</div>'; }
         function selAksi(i) {
-            return '<div class="sp-aksi">' +
+            return '<div style="display:flex;flex-direction:column;gap:6px">' +
                 '<button type="button" class="btn primary" data-pb="' + i + '">Buat pemberitahuan</button>' +
                 '<button type="button" class="btn" data-pg="' + i + '">Buat panggilan</button></div>';
         }
@@ -399,6 +385,22 @@ page_head('Pemberitahuan dan panggilan', 'surat_lain');
             return '<option value="' + i + '">' + esc(p.nama + ' — ' + p.jabatan) + '</option>';
         }).join('');
 
+        function num(v) { return parseFloat(String(v).replace(',', '.')) || 0; }
+
+        // total tunggakan terisi otomatis (pokok + bunga + denda + lainnya) sampai pengguna mengetik angka sendiri
+        function totalOtomatis() {
+            if (totalManual || !cur) return;
+            var d = cur.debitur;
+            f.total.value = String(Math.round(((+d.pokok || 0) + (+d.bunga || 0) + (+d.denda || 0) + num(f.lain.value)) * 100) / 100);
+            $('hintTotal').textContent = 'Terisi dari nominatif; ketik angka lain bila perlu.';
+        }
+        f.lain.addEventListener('input', totalOtomatis);
+        f.total.addEventListener('input', function() {
+            totalManual = f.total.value.trim() !== '';
+            $('hintTotal').textContent = totalManual ? 'Memakai angka yang kamu ketik (bukan dari nominatif). Kosongkan untuk kembali otomatis.' : 'Terisi dari nominatif; ketik angka lain bila perlu.';
+            if (!totalManual) totalOtomatis();
+        });
+
         function tampilkanBagian(jenis, adaRujukan) {
             Array.prototype.forEach.call(fSp.querySelectorAll('[data-untuk]'), function(el) {
                 // isian rujukan manual hanya tampil untuk panggilan yang belum punya pemberitahuan di sistem
@@ -439,6 +441,8 @@ page_head('Pemberitahuan dan panggilan', 'surat_lain');
                     f.tung_dari.value = cur['default'].tung_dari || '';
                     f.tung_sampai.value = cur['default'].tung_sampai || '';
                     f.lain.value = '0';
+                    totalManual = false;
+                    totalOtomatis();
                     // pemberitahuan pertama boleh tanpa batas; berikutnya wajib
                     f.batas.value = u >= 2 ? tambahHari(HARI_INI, CFG.batas_hari) : '';
                     $('hintBatas').textContent = u >= 2 ? 'Wajib diisi mulai pemberitahuan ke-2.' : 'Boleh kosong untuk pemberitahuan pertama.';
@@ -474,6 +478,7 @@ page_head('Pemberitahuan dan panggilan', 'surat_lain');
                 if (mode === 'terbit' && !f.pk_nomor.value.trim()) return gagal('Nomor Perjanjian Kredit wajib diisi.', f.pk_nomor);
                 if (!f.tung_dari.value || !f.tung_sampai.value) return gagal('Periode tunggakan (dari dan sampai tanggal) wajib diisi.', f.tung_dari);
                 if (f.tung_sampai.value < f.tung_dari.value) return gagal('Tanggal akhir tunggakan tidak boleh sebelum tanggal awal.', f.tung_sampai);
+                if (f.total.value.trim() !== '' && !/^\d{1,15}([.,]\d{1,2})?$/.test(f.total.value.trim())) return gagal('Total tunggakan harus berupa angka (tanpa titik pemisah ribuan).', f.total);
                 if (f.batas.value && f.batas.value < f.tgl_surat.value) return gagal('Batas waktu tidak boleh sebelum tanggal surat.', f.batas);
                 if (cur.urutan >= 2 && !f.batas.value) return gagal('Batas waktu wajib diisi mulai pemberitahuan ke-2.', f.batas);
             } else {

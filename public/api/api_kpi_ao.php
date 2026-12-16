@@ -2,12 +2,13 @@
 /**
  * Proxy "Pencapaian target AO" untuk laporan_target.php. TIDAK menyentuh database: semuanya lewat API Monitoring (jenis 'kpi_ao', terenkripsi).
  *   GET ?ao=      -> {rows, tgl_posisi, periode}  atau {empty:true, pesan}
- *       ao: HANYA dipakai akun yang BUKAN AO (admin/pimpinan); kosong = semua AO. Akun AO dikunci ke AO miliknya di API, jadi ?ao= diabaikan.
+ *       ao: HANYA dipakai role admin/pimpinan/main_risk/kepatuhan; kosong = semua karyawan. Role lain (ao, atau karyawan ber-kode_ao) dikunci ke
+ *       kode_ao miliknya di API, jadi ?ao= diabaikan.
  * Hak menu: 'web_target_ao'. id pengguna dikirim dari SESI login (bukan dari alamat halaman). Letak: folder api/.
  */
 require __DIR__ . '/../lib.php';           // wajib login
 require_once __DIR__ . '/api_client.php';
-akses_atau_403('web_target_ao');
+akses_atau_403('web_lap_target');
 
 function keluar($data, $kode = 200)
 {

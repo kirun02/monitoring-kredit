@@ -1,5 +1,5 @@
 <?php
-/** Wizard analisa kredit 7 langkah. Sejajar dengan wizard_riplay.php. Data lewat api/api_wiz_analisa.php. Menu: web_wizard_analisa. */
+/** Wizard analisa kredit 7 langkah. Sejajar dengan wizard_riplay.php. Semua data lewat api/api_wiz_analisa.php (backend: Analisa.php). Menu: web_wizard_analisa. */
 require __DIR__ . '/lib.php';
 page_head('Analisa kredit', 'wizard_analisa');
 
@@ -10,25 +10,25 @@ $rp = 'class="rp" inputmode="numeric" maxlength="19"';
 ?>
 <link rel="stylesheet" href="assets/wizard_riplay.css?v=10">
 <div id="wizard" class="wiz">
-<h1>Analisa kredit</h1>
+<h1>Analisa kredit <small id="kode-badge"></small></h1>
 <div class="langkah" aria-label="Langkah">
-  <div class="on">1. Data pokok</div><div>2. SLIK</div><div>3. Kualitas</div><div>4. Agunan</div><div>5. Penghasilan</div><div>6. Rekomendasi AO</div><div>7. Hasil</div>
+  <div class="on">1. Data pokok</div><div>2. SLIK</div><div>3. Wawancara</div><div>4. Agunan</div><div>5. Penghasilan</div><div>6. Rekomendasi AO</div><div>7. Hasil</div>
 </div>
 <input type="hidden" id="csrf" value="<?= h(csrf_token()) ?>">
-<div class="kartu" id="draft-box" hidden><h2>Analisa yang belum selesai</h2><div id="draft-list"></div></div>
-<p class="bantu" id="draft-info" role="status"></p>
+<div class="kartu" id="daftar-box" hidden><h2>Analisa saya</h2><div id="daftar-list"></div></div>
 
 <section data-langkah="1">
-  <div class="kartu"><h2>Pemohon</h2><div class="grid">
-    <?php f('nik', 'NIK (16 digit)', 'inputmode="numeric" maxlength="16"'); f('nama', 'Nama lengkap', 'maxlength="100"');
-          f('hp', 'No. HP', 'inputmode="tel" maxlength="30"', false); f('pekerjaan', 'Pekerjaan / usaha', 'maxlength="100"', false); ?>
-  </div><div class="grid"><div class="lebar"><label for="alamat">Alamat</label><input id="alamat" maxlength="250"></div></div></div>
-  <div class="kartu"><h2>Permohonan kredit</h2><div class="grid">
+  <div class="kartu"><h2>Produk &amp; permohonan</h2><div class="grid">
+    <div><label for="produk">Produk *</label><select id="produk" data-wajib><option value="">Memuat...</option></select></div>
     <?php f('plafon', 'Plafon (Rp)', $rp); f('tenor', 'Tenor (bulan)', 'type="number" min="1" max="360" step="1"');
           f('bunga', 'Bunga per tahun (%)', 'type="number" min="0" max="100" step="0.01"'); ?>
     <div><label for="metode">Metode bunga</label><select id="metode"><option value="flat">Flat</option><option value="efektif">Efektif</option><option value="anuitas">Anuitas</option></select></div>
     <?php f('tujuan', 'Tujuan penggunaan', 'maxlength="150"', false); ?>
-  </div></div>
+  </div><p class="bantu" id="batas-info"></p></div>
+  <div class="kartu"><h2>Pemohon</h2><div class="grid">
+    <?php f('nik', 'NIK (16 digit)', 'inputmode="numeric" maxlength="16"'); f('nama', 'Nama lengkap', 'maxlength="100"');
+          f('hp', 'No. HP', 'inputmode="tel" maxlength="30"', false); f('pekerjaan', 'Pekerjaan / usaha', 'maxlength="100"', false); ?>
+  </div><div class="grid"><div class="lebar"><label for="alamat">Alamat</label><input id="alamat" maxlength="250"></div></div></div>
 </section>
 
 <section data-langkah="2" hidden>
@@ -41,22 +41,24 @@ $rp = 'class="rp" inputmode="numeric" maxlength="19"';
       <p class="bantu">Centang fasilitas yang <b>tetap berjalan</b>. Hilangkan centang untuk kredit yang akan dilunasi / top-up. Cicilan adalah perkiraan flat (plafon awal ÷ tenor + bunga) dan bisa dikoreksi.</p>
       <div id="slik-terjelek" class="bantu"></div></div>
   </div>
-  <div class="kartu"><h2>Kredit yang sedang berjalan</h2><div class="grid">
-    <?php f('cicilan-lain', 'Total cicilan bank lain (Rp/bulan)', $rp); ?>
-    <div><label for="kol">Kolektibilitas terburuk (otomatis dari SLIK) *</label><select id="kol" data-wajib disabled><option value="">Pilih</option><option value="1">1 Lancar / belum ada kredit</option><option value="2">2 Dalam perhatian khusus</option><option value="3">3 Kurang lancar</option><option value="4">4 Diragukan</option><option value="5">5 Macet</option></select></div>
-  </div><p class="bantu">Cicilan = jumlah fasilitas yang dicentang. Kolektibilitas = yang paling buruk dari 5 riwayat terjelek di atas (1 jika tidak ada).</p></div>
+  <div class="kartu"><h2>Ringkasan</h2>
+    <p>Cicilan kredit berjalan: <b id="cicilan-info">Rp 0</b>/bulan &middot; Baki berjalan: <b id="baki-info">Rp 0</b></p>
+    <p>Kolektibilitas terburuk: <b id="kol-info">1</b> <span class="bantu">(dari 5 riwayat terjelek di atas; 1 jika tidak ada)</span></p></div>
 </section>
 
 <section data-langkah="3" hidden>
-  <div class="kartu"><h2>Hasil wawancara / survey</h2><div id="kualitas" role="status">Memuat kriteria...</div>
-    <p class="bantu">Total skor: <b id="skor-kualitas">0</b></p></div>
+  <div class="kartu"><h2>Hasil wawancara / survey</h2>
+    <p class="bantu">Makin tinggi nilai jawaban, makin baik. Semua kriteria wajib dijawab.</p>
+    <div id="kualitas" role="status">Memuat kriteria...</div></div>
 </section>
 
 <section data-langkah="4" hidden>
-  <div class="kartu"><h2>Agunan</h2><p class="bantu">Tambahkan semua agunan. Kosongkan jika tanpa agunan.</p>
+  <div class="kartu"><h2>Agunan</h2>
+    <p class="bantu">Tambahkan semua agunan. Simpan agunan dulu agar foto bisa diunggah (seret foto ke kotak di tiap agunan).</p>
     <div id="agunan-list"></div>
-    <button type="button" id="agunan-tambah">+ Tambah agunan</button>
-    <p class="bantu">Total nilai taksiran: Rp <b id="agunan-total">0</b></p></div>
+    <button type="button" id="agunan-tambah" class="edit-only">+ Tambah agunan</button>
+    <button type="button" id="agunan-simpan" class="edit-only">Simpan agunan</button>
+    <p class="bantu">Total nilai agunan: Rp <b id="agunan-total">0</b></p></div>
 </section>
 
 <section data-langkah="5" hidden>
@@ -65,21 +67,29 @@ $rp = 'class="rp" inputmode="numeric" maxlength="19"';
           f('hpp', 'Harga pokok (%) (0 jika gaji)', 'type="number" min="0" max="100" step="0.01" value="0"');
           f('lain', 'Penghasilan lain-lain', $rp, false); f('hidup', 'Biaya hidup', $rp); f('biaya-lain', 'Biaya lain-lain', $rp, false); ?>
   </div></div>
-  <div class="kartu"><h2>Perhitungan</h2><table class="ringkas"><tbody id="hitung-ph"></tbody></table></div>
+  <div class="kartu"><h2>Neraca sederhana</h2><div class="grid">
+    <?php f('piutang', 'Piutang', $rp, false); f('persediaan', 'Persediaan', $rp, false); f('asl', 'Kas, bank &amp; aset lancar lainnya', $rp, false);
+          f('aset-tetap', 'Aset tetap (total)', $rp, false); f('kewajiban', 'Total kewajiban', $rp, false); f('ekuitas', 'Ekuitas (modal)', $rp, false); ?>
+  </div><p class="bantu" id="neraca-info"></p></div>
+  <div class="kartu"><h2>Perhitungan (perkiraan, hasil resmi dihitung server)</h2><table class="ringkas"><tbody id="hitung-ph"></tbody></table></div>
 </section>
 
 <section data-langkah="6" hidden>
   <div class="kartu"><label for="rekom">Narasi rekomendasi AO *</label>
-    <textarea id="rekom" rows="8" maxlength="3000" style="width:100%" placeholder="Kesimpulan AO berdasarkan hasil wawancara, SLIK, agunan, dan kemampuan bayar."></textarea></div>
+    <textarea id="rekom" rows="8" maxlength="3000" style="width:100%" placeholder="Kesimpulan AO berdasarkan wawancara, SLIK, agunan, dan kemampuan bayar."></textarea></div>
 </section>
 
 <section data-langkah="7" hidden>
-  <div class="kartu"><h2 id="hasil-judul"></h2><p id="hasil-alasan" style="white-space:pre-line"></p>
-    <div class="tabel-geser"><table class="ringkas"><tbody id="hasil-rinci"></tbody></table></div></div>
+  <div class="kartu"><h2 id="hasil-judul">Memuat hasil...</h2><p id="hasil-ringkas" style="white-space:pre-line"></p>
+    <div class="tabel-geser"><table class="ringkas" id="hasil-tabel"></table></div></div>
+  <div class="kartu" id="deviasi-box" hidden><h2>Ajukan deviasi</h2>
+    <p class="bantu">Analisa ditolak sistem. Deviasi diajukan ke pemutus (komite) untuk diperiksa.</p>
+    <label for="deviasi-alasan">Alasan deviasi *</label><textarea id="deviasi-alasan" rows="4" maxlength="1000" style="width:100%"></textarea>
+    <button type="button" id="deviasi-kirim">Ajukan deviasi</button></div>
 </section>
 
 <p class="galat" id="galat" role="alert"></p>
 <div class="aksi"><button type="button" id="kembali" hidden>Kembali</button><button type="button" class="utama" id="lanjut">Lanjut</button><button type="button" id="baru" hidden>Analisa baru</button></div>
 </div>
-<script src="assets/wizard_analisa.js?v=5"></script>
+<script src="assets/wizard_analisa.js?v=8"></script>
 <?php page_foot();

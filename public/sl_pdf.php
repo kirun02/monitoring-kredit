@@ -111,8 +111,8 @@ if ($mode !== 'cetak') {
 $isian = [
     'nomor_surat' => pt('nomor_surat', 60), 'tgl_surat' => pt('tgl_surat', 10), 'batas' => pt('batas', 10),
     'pk_nomor' => pt('pk_nomor', 60), 'tung_dari' => pt('tung_dari', 10), 'tung_sampai' => pt('tung_sampai', 10), 'lain' => pt('lain', 20),
-    'tgl_hadir' => pt('tgl_hadir', 10), 'jam_hadir' => pt('jam_hadir', 5), 'tempat' => pt('tempat', 200),
-    'pic' => pt('pic', 150), 'kontak' => pt('kontak', 100),
+    'total' => pt('total', 20), 'tgl_hadir' => pt('tgl_hadir', 10), 'jam_hadir' => pt('jam_hadir', 5), 'tempat' => pt('tempat', 200),
+    'pic' => pt('pic', 150), 'kontak' => pt('kontak', 100), 'ref_nomor' => pt('ref_nomor', 60), 'ref_tgl' => pt('ref_tgl', 10),
     'bank' => pt('bank', 100), 'kota' => pt('kota', 50), 'pejabat' => pt('pejabat', 100), 'jabatan' => pt('jabatan', 100),
 ];
 
@@ -145,19 +145,22 @@ try {
         $tglSurat = preg_match('/^\d{4}-\d{2}-\d{2}$/', $isian['tgl_surat']) ? $isian['tgl_surat'] : date('Y-m-d');
         $lain  = (float)str_replace(',', '.', $isian['lain'] !== '' ? $isian['lain'] : '0');
         $pokok = (float)$d['pokok']; $bunga = (float)$d['bunga']; $denda = (float)$d['denda'];
+        $tm = str_replace(',', '.', $isian['total']);   // total tunggakan yang diketik sendiri (pemberitahuan)
         $s = [
             'jenis' => $tipe, 'urutan' => (int)$r['urutan'], 'nomor' => $isian['nomor_surat'] !== '' ? $isian['nomor_surat'] : '___/___',
             'tgl_surat' => $tglSurat,
             'tgl_batas' => $tipe === 'pemberitahuan' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $isian['batas']) ? $isian['batas'] : '',
             'tgl_hadir' => $tipe === 'panggilan' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $isian['tgl_hadir']) ? $isian['tgl_hadir'] : '',
             'tgl_posisi' => $d['tgl_posisi'],
-            'pokok' => $pokok, 'bunga' => $bunga, 'denda' => $denda, 'lain' => $lain, 'total' => $pokok + $bunga + $denda + $lain,
+            'pokok' => $pokok, 'bunga' => $bunga, 'denda' => $denda, 'lain' => $lain,
+            'total' => ($tipe === 'pemberitahuan' && preg_match('/^\d{1,15}(\.\d{1,2})?$/', $tm)) ? (float)$tm : $pokok + $bunga + $denda + $lain,
             'pejabat' => $isian['pejabat'], 'jabatan' => $isian['jabatan'],
             'nama' => $d['nama'], 'alamat' => $d['alamat'], 'bank' => $isian['bank'], 'kota' => $isian['kota'],
             'no_pk' => $isian['pk_nomor'] !== '' ? $isian['pk_nomor'] : '___',
             'tung_dari' => $isian['tung_dari'], 'tung_sampai' => $isian['tung_sampai'],
             'jam_hadir' => $isian['jam_hadir'], 'tempat' => $isian['tempat'], 'pic' => $isian['pic'], 'kontak' => $isian['kontak'],
-            'ref_nomor' => (string)($sb['nomor'] ?? ''), 'ref_tgl' => (string)($sb['tgl_surat'] ?? ''),
+            // rujukan: otomatis dari pemberitahuan terakhir; bila belum ada, dari isian manual
+            'ref_nomor' => $sb ? (string)$sb['nomor'] : $isian['ref_nomor'], 'ref_tgl' => $sb ? (string)$sb['tgl_surat'] : $isian['ref_tgl'],
         ];
         kirim_pdf(render_pdf(sl_html($s), true, 'PREVIEW ' . judul_surat($s)), nama_file($s['nama'], $tipe, true), $s['nomor']);
     }

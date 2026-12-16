@@ -63,13 +63,14 @@ function sl_jam($hhmm)
 
 function sl_isi_pemberitahuan(array $s)
 {
+    // "posisi tanggal" di surat = tanggal surat (bukan tanggal data nominatif)
     $bank  = sp_e($s['bank']);
     $total = sl_rupiah_huruf($s['total']);
     $batas = (string)($s['tgl_batas'] ?? '');
 
     $h  = '<p class="j">Berdasarkan catatan administrasi pinjaman Saudara, Saudara <b>' . sp_e($s['nama']) . '</b> memiliki tunggakan kewajiban kepada '
         . $bank . ' berdasarkan Perjanjian Kredit Nomor ' . sp_e($s['no_pk']) . '.</p>';
-    $h .= '<p class="j">Adapun jumlah kewajiban Saudara yang tertunggak pada posisi tanggal ' . sp_e(sp_tgl_panjang($s['tgl_posisi']))
+    $h .= '<p class="j">Adapun jumlah kewajiban Saudara yang tertunggak pada posisi tanggal ' . sp_e(sp_tgl_panjang($s['tgl_surat']))
         . ' adalah sebesar <b>' . sp_e($total) . '</b>, yaitu tunggakan angsuran tanggal ' . sp_e(sp_tgl_panjang($s['tung_dari']))
         . ' sampai dengan tanggal ' . sp_e(sp_tgl_panjang($s['tung_sampai'])) . '.</p>';
     $h .= '<p class="j">Maka sehubungan dengan adanya tunggakan kewajiban dimaksud, mohon agar Saudara menyelesaikannya '

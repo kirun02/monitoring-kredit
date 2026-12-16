@@ -6,6 +6,12 @@ $dotenv->load();
 
 return [
     'base_url'          => $_ENV['MON_API_URL'],
+    'api_key'           => $_ENV['MON_API_KEY'],
+    'secret_key'        => $_ENV['MON_API_SECRET'],
+    'hmac_key'          => $_ENV['MON_API_HMAC'],
+    'private_key'       => $_ENV['MON_PRIVATE_PEM'],
+    'enc_key'           => $_ENV['MON_ENC_KEY'],
+    'foto_dir'          => $_ENV['MON_ENC_FOTOK'],
     'path_token'        => '/api_monitoring/auth/access-token',  
     'path_data'         => '/api_monitoring/Login',              
     'path_monitoring'   => '/api_monitoring/Monitoring',
@@ -27,13 +33,10 @@ return [
     'path_sp'           => '/api_monitoring/Surat_peringatan',
     'path_riplay'       => '/api_monitoring/Riplay',
     'path_surat_lain'   => '/api_monitoring/Surat_lain',
-    'api_key'           => $_ENV['MON_API_KEY'],
-    'secret_key'        => $_ENV['MON_API_SECRET'],
-    'hmac_key'          => $_ENV['MON_API_HMAC'],
-    'private_key'       => $_ENV['MON_PRIVATE_PEM'],
-    'enc_key'           => $_ENV['MON_ENC_KEY'],  
-    'timeout'           => 30,
+    'path_analisa'      => '/api_monitoring/Analisa',
+    'path_setting'      => '/api_monitoring/Setting',  
     'path_upload'       => '/api_monitoring/Upload_nominatif',
+    'path_deposito'     => '/api_monitoring/deposito_api',
+    'timeout'           => 30,
     'timeout_upload'    => 300,   // detik; tahap "selesai" membaca Excel dan bisa lama 
-    'foto_dir'          => $_ENV['MON_ENC_FOTOK'],
 ];
