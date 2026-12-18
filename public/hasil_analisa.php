@@ -6,6 +6,8 @@ page_head('Detail analisa kredit', 'daftar_analisa');
 <link rel="stylesheet" href="assets/wizard_riplay.css?v=10">
 <div id="detail" class="wiz">
 <h1>Detail analisa <small id="kode"></small></h1>
+<p>Cetak PDF: <a href="cetak_analisa.php?id=<?= (int)($_GET['id'] ?? 0) ?>&amp;jenis=hasil" target="_blank">Hasil analisa</a> · <a href="cetak_analisa.php?id=<?= (int)($_GET['id'] ?? 0) ?>&amp;jenis=risiko" target="_blank">Opini main risk</a> · <a href="cetak_analisa.php?id=<?= (int)($_GET['id'] ?? 0) ?>&amp;jenis=kepatuhan" target="_blank">Opini kepatuhan</a> · <a href="cetak_analisa.php?id=<?= (int)($_GET['id'] ?? 0) ?>&amp;jenis=keputusan" target="_blank">Keputusan komite</a> · <a href="sppk_analisa.php?id=<?= (int)($_GET['id'] ?? 0) ?>" target="_blank">SPPK</a></p>
+
 <input type="hidden" id="csrf" value="<?= h(csrf_token()) ?>">
 <p><a href="daftar_analisa.php">&larr; Kembali ke daftar</a></p>
 <p class="galat" id="galat" role="alert"></p>
@@ -48,5 +50,5 @@ page_head('Detail analisa kredit', 'daftar_analisa');
 <div class="kartu"><h2>Agunan</h2><div class="tabel-geser"><table class="ringkas" id="agunan"></table></div></div>
 <div class="kartu"><h2>Penghasilan &amp; neraca</h2><div class="tabel-geser"><table class="ringkas"><tbody id="keuangan"></tbody></table></div></div>
 </div>
-<script src="assets/hasil_analisa.js?v=3"></script>
+<script src="assets/hasil_analisa.js?v=7"></script>
 <?php page_foot();

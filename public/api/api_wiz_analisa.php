@@ -18,7 +18,7 @@ function nilai_post($k, $maks = 2000000) {          // setiap isian dikirim brow
     return json_decode($v, true);
 }
 
-const AKSI = ['master', 'buat', 'simpan_langkah', 'ambil', 'daftar', 'kriteria', 'hasil', 'final', 'deviasi_ajukan', 'batalkan', 'opini', 'opini_narasi', 'opini_kepatuhan', 'putus_akhir', 'foto_hapus'];
+const AKSI = ['master', 'buat', 'simpan_langkah', 'ambil', 'daftar', 'kriteria', 'hasil', 'final', 'deviasi_ajukan', 'batalkan', 'opini', 'opini_narasi', 'opini_kesimpulan', 'opini_kepatuhan', 'putus_akhir', 'kembalikan', 'foto_hapus'];
 
 if (!boleh('web_wizard_analisa') && !boleh('web_daftar_analisa')) keluar(['error' => 'Tidak punya akses.'], 403);
 $aksi = $_POST['aksi'] ?? '';
@@ -35,12 +35,15 @@ if (($v = nilai_post('milik', 10)) !== null) $isi['milik'] = (bool)$v;   // daft
 if (($v = nilai_post('setuju', 10)) !== null) $isi['setuju'] = (bool)$v;   // hanya dipakai putus_akhir; hak dicek di backend
 if (($v = nilai_post('antrean', 10)) !== null) $isi['antrean'] = (bool)$v;   // daftar: antrean opini main risk
 foreach (['plafon_setuju', 'tenor_setuju', 'bunga_setuju'] as $k) if (($v = nilai_post($k, 30)) !== null) $isi[$k] = is_numeric($v) ? $v + 0 : null;   // hanya putus_akhir; nilai dicek ulang di backend
+if (is_array($v = nilai_post('biaya'))) $isi['biaya'] = $v;   // hanya putus_akhir; dicek ulang di backend
 if (($v = nilai_post('data')) !== null) {
     if (!is_array($v)) keluar(['error' => 'Format data tidak valid.'], 422);
     $isi['data'] = $v;
 }
 try {
-    $r = api_call($aksi, $isi, api_cfg()['path_analisa']);
+    $tunggu = in_array($aksi, ['opini_narasi', 'opini_kesimpulan'], true) ? 170 : null;   // AI lokal lambat; null = bawaan 30 detik
+    if ($tunggu) @set_time_limit(190);
+    $r = api_call($aksi, $isi, api_cfg()['path_analisa'], $tunggu);
     if (($r['status'] ?? '') !== 'success') keluar(['error' => (string)($r['message'] ?? 'Gagal diproses.')], 422);
     unset($r['status']);
     // berkas foto ada di hosting: hapus bila catatannya dihapus (foto_hapus) atau agunannya dihapus (simpan_langkah 4)

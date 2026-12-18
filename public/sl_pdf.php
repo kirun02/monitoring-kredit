@@ -5,6 +5,8 @@
  *   mode=preview   rekening, tipe, + isian form  -> PDF ber-watermark PREVIEW (tidak menyimpan apa pun)
  *   mode=terbit    rekening, tipe, + isian form  -> simpan ke riwayat_surat_lain lewat API, lalu PDF
  *   mode=cetak     id                            -> PDF dari surat yang sudah terbit (jumlah cetak bertambah)
+ *   mode=koreksi   id, alasan, + isian form      -> ubah surat yang sudah terbit (akun non-AO), lalu PDF baru
+ *   mode=batal     id, alasan                    -> batalkan surat yang salah terbit (akun non-AO); jawaban JSON {ok:true}
  *
  * tipe = pemberitahuan | panggilan
  * Sukses : Content-Type application/pdf (header X-SP-Nomor = nomor surat).
@@ -102,7 +104,7 @@ if (($u['staff'] ?? '') === 'ao') {
 }
 
 $rek = pt('rekening', 15);
-if ($mode !== 'cetak') {
+if ($mode === 'preview' || $mode === 'terbit') {
     if (!preg_match('/^[0-9A-Za-z]{1,15}$/', $rek)) galat('Nomor rekening tidak valid.');
     if ($tipe !== 'pemberitahuan' && $tipe !== 'panggilan') galat('Jenis surat tidak valid.');
 }
@@ -112,7 +114,7 @@ $isian = [
     'nomor_surat' => pt('nomor_surat', 60), 'tgl_surat' => pt('tgl_surat', 10), 'batas' => pt('batas', 10),
     'pk_nomor' => pt('pk_nomor', 60), 'tung_dari' => pt('tung_dari', 10), 'tung_sampai' => pt('tung_sampai', 10), 'lain' => pt('lain', 20),
     'total' => pt('total', 20), 'tgl_hadir' => pt('tgl_hadir', 10), 'jam_hadir' => pt('jam_hadir', 5), 'tempat' => pt('tempat', 200),
-    'pic' => pt('pic', 150), 'kontak' => pt('kontak', 100), 'ref_nomor' => pt('ref_nomor', 60), 'ref_tgl' => pt('ref_tgl', 10),
+    'pic' => pt('pic', 150), 'kontak' => pt('kontak', 100), 'ref_nomor' => pt('ref_nomor', 60), 'ref_tgl' => pt('ref_tgl', 10), 'alasan' => pt('alasan', 200),
     'bank' => pt('bank', 100), 'kota' => pt('kota', 50), 'pejabat' => pt('pejabat', 100), 'jabatan' => pt('jabatan', 100),
 ];
 
@@ -134,6 +136,31 @@ try {
         $s = $r['surat'];
         // surat sudah tercatat; kalau PDF gagal dibuat, masih bisa diambil lewat cetak ulang
         kirim_pdf(render_pdf(sl_html($s), false, judul_surat($s)), nama_file($s['nama'], $s['jenis'], false), $s['nomor']);
+    }
+
+    // ---------- koreksi ----------
+    if ($mode === 'koreksi') {
+        $id = (int)($_POST['id'] ?? 0);
+        if ($id < 1) galat('id wajib diisi.');
+        $r = api_call('koreksi', array_merge($isian, ['id' => $id, 'oleh' => $oleh, 'ao' => $ao]), $path);
+        if (($r['status'] ?? '') !== 'success') galat((string)($r['message'] ?? 'Koreksi gagal disimpan.'));
+        $s = $r['surat'];
+        // perubahan sudah tersimpan; kalau PDF gagal dibuat, masih bisa diambil lewat cetak ulang
+        kirim_pdf(render_pdf(sl_html($s), false, judul_surat($s)), nama_file($s['nama'], $s['jenis'], false), $s['nomor']);
+    }
+
+    // ---------- batal ----------
+    if ($mode === 'batal') {
+        $id = (int)($_POST['id'] ?? 0);
+        if ($id < 1) galat('id wajib diisi.');
+        if ($isian['alasan'] === '') galat('Alasan pembatalan wajib diisi.');
+        $r = api_call('batal', ['id' => $id, 'alasan' => $isian['alasan'], 'oleh' => $oleh, 'ao' => $ao], $path);
+        if (($r['status'] ?? '') !== 'success') galat((string)($r['message'] ?? 'Pembatalan gagal.'));
+        http_response_code(200);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode(['ok' => true, 'message' => (string)($r['message'] ?? 'Surat dibatalkan.')], JSON_UNESCAPED_UNICODE);
+        exit;
     }
 
     // ---------- preview ----------
@@ -159,8 +186,9 @@ try {
             'no_pk' => $isian['pk_nomor'] !== '' ? $isian['pk_nomor'] : '___',
             'tung_dari' => $isian['tung_dari'], 'tung_sampai' => $isian['tung_sampai'],
             'jam_hadir' => $isian['jam_hadir'], 'tempat' => $isian['tempat'], 'pic' => $isian['pic'], 'kontak' => $isian['kontak'],
-            // rujukan: otomatis dari pemberitahuan terakhir; bila belum ada, dari isian manual
-            'ref_nomor' => $sb ? (string)$sb['nomor'] : $isian['ref_nomor'], 'ref_tgl' => $sb ? (string)$sb['tgl_surat'] : $isian['ref_tgl'],
+            // rujukan: isian form bila terisi; selain itu otomatis dari pemberitahuan terakhir
+            'ref_nomor' => $isian['ref_nomor'] !== '' ? $isian['ref_nomor'] : (string)($sb['nomor'] ?? ''),
+            'ref_tgl' => $isian['ref_tgl'] !== '' ? $isian['ref_tgl'] : (string)($sb['tgl_surat'] ?? ''),
         ];
         kirim_pdf(render_pdf(sl_html($s), true, 'PREVIEW ' . judul_surat($s)), nama_file($s['nama'], $tipe, true), $s['nomor']);
     }

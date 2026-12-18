@@ -11,6 +11,7 @@ $rp = 'class="rp" inputmode="numeric" maxlength="19"';
 <link rel="stylesheet" href="assets/wizard_riplay.css?v=10">
 <div id="wizard" class="wiz">
 <h1>Analisa kredit <small id="kode-badge"></small></h1>
+<p class="galat" id="info-kembali"></p>
 <div class="langkah" aria-label="Langkah">
   <div class="on">1. Data pokok</div><div>2. SLIK</div><div>3. Wawancara</div><div>4. Agunan</div><div>5. Penghasilan</div><div>6. Rekomendasi AO</div><div>7. Hasil</div>
 </div>
@@ -19,16 +20,23 @@ $rp = 'class="rp" inputmode="numeric" maxlength="19"';
 
 <section data-langkah="1">
   <div class="kartu"><h2>Produk &amp; permohonan</h2><div class="grid">
+    <div><label for="produk-cbs">Produk CBS *</label><select id="produk-cbs" data-wajib><option value="">- pilih -</option><option value="berjangka_tetap">KREDIT BERJANGKA TETAP - POKOK</option><option value="angsuran_efektif">KREDIT ANGSURAN EFEKTIF - POKOK</option></select></div>
     <div><label for="produk">Produk *</label><select id="produk" data-wajib><option value="">Memuat...</option></select></div>
     <?php f('plafon', 'Plafon (Rp)', $rp); f('tenor', 'Tenor (bulan)', 'type="number" min="1" max="360" step="1"');
-          f('bunga', 'Bunga per tahun (%)', 'type="number" min="0" max="100" step="0.01"'); ?>
-    <div><label for="metode">Metode bunga</label><select id="metode"><option value="flat">Flat</option><option value="efektif">Efektif</option><option value="anuitas">Anuitas</option></select></div>
+          f('bunga', 'Bunga per bulan (%)', 'type="number" min="0" max="9" step="0.0001"'); ?>
+    <div><label for="metode">Metode bunga (otomatis)</label><select id="metode" disabled><option value=""></option><option value="bullet">Efektif, bunga tetap, pokok di akhir</option><option value="anuitas">Anuitas (angsuran efektif)</option><option value="flat">Flat (data lama)</option><option value="efektif">Efektif (data lama)</option></select></div>
     <?php f('tujuan', 'Tujuan penggunaan', 'maxlength="150"', false); ?>
   </div><p class="bantu" id="batas-info"></p></div>
   <div class="kartu"><h2>Pemohon</h2><div class="grid">
     <?php f('nik', 'NIK (16 digit)', 'inputmode="numeric" maxlength="16"'); f('nama', 'Nama lengkap', 'maxlength="100"');
           f('hp', 'No. HP', 'inputmode="tel" maxlength="30"', false); f('pekerjaan', 'Pekerjaan / usaha', 'maxlength="100"', false); ?>
-  </div><div class="grid"><div class="lebar"><label for="alamat">Alamat</label><input id="alamat" maxlength="250"></div></div></div>
+  </div><div class="grid"><div class="lebar"><label for="alamat">Alamat</label><input id="alamat" maxlength="250"></div></div>
+  <div class="grid"><?php f('latitude', 'Latitude (opsional)', 'inputmode="decimal" maxlength="12"', false); f('longitude', 'Longitude (opsional)', 'inputmode="decimal" maxlength="12"', false); ?>
+    <div><label>&nbsp;</label><button type="button" id="lokasi-pemohon" class="edit-only">Ambil lokasi saat ini</button></div></div>
+  <p class="bantu" id="lokasi-pemohon-info">Boleh dikosongkan. Koordinat diambil dari posisi perangkat saat tombol diklik.</p></div>
+  <div class="kartu"><h2>Kontak darurat</h2><div class="grid">
+    <?php f('kontak-nama', 'Nama kontak darurat', 'maxlength="100"'); f('kontak-hubungan', 'Hubungan', 'maxlength="40"', false); f('kontak-hp', 'No. HP kontak darurat', 'inputmode="tel" maxlength="30"'); ?>
+  </div></div>
 </section>
 
 <section data-langkah="2" hidden>
@@ -91,5 +99,5 @@ $rp = 'class="rp" inputmode="numeric" maxlength="19"';
 <p class="galat" id="galat" role="alert"></p>
 <div class="aksi"><button type="button" id="kembali" hidden>Kembali</button><button type="button" class="utama" id="lanjut">Lanjut</button><button type="button" id="baru" hidden>Analisa baru</button></div>
 </div>
-<script src="assets/wizard_analisa.js?v=8"></script>
+<script src="assets/wizard_analisa.js?v=10"></script>
 <?php page_foot();

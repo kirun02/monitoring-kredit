@@ -5,6 +5,7 @@
  *
  *   GET ?jenis=status&rekening=a,b,c          -> {data:[{rekening, surat:[...]}]}
  *   GET ?jenis=siapkan&rekening=&tipe=        -> {jenis, urutan, debitur, default, sebelumnya, menunggu_batas}
+ *   GET ?jenis=surat&id=                      -> {surat:{...}} isi surat terbit untuk form koreksi (akun non-AO)
  *
  * Penerbitan dan cetak PDF lewat ../sl_pdf.php (POST), bukan di sini.
  * Daftar debitur memakai api_surat_peringatan.php?jenis=daftar yang sudah ada.
@@ -13,7 +14,7 @@
 require __DIR__ . '/../lib.php';
 require_once __DIR__ . '/api_client.php';
 date_default_timezone_set('Asia/Jakarta');
-akses_atau_403('web_surat_lain');          // izin menu yang sama dengan Surat peringatan
+akses_atau_403('web_surat_peringatan');          // izin menu yang sama dengan Surat peringatan
 
 function keluar($data, $kode = 200)
 {
@@ -59,6 +60,14 @@ try {
         if ($tipe !== 'pemberitahuan' && $tipe !== 'panggilan') keluar(['error' => 'Jenis surat tidak valid.'], 422);
         $r = api_call('siapkan', ['rekening' => $rek, 'tipe' => $tipe, 'ao' => $ao], $path);
         if (($r['status'] ?? '') !== 'success') keluar(['error' => (string)($r['message'] ?? 'Data tidak dapat dimuat.')], 422);
+        keluar($r);
+    }
+
+    if ($jenis === 'surat') {
+        $id = (int)($_GET['id'] ?? 0);
+        if ($id < 1) keluar(['error' => 'id wajib diisi.'], 422);
+        $r = api_call('ambil', ['id' => $id, 'ao' => $ao], $path);
+        if (($r['status'] ?? '') !== 'success') keluar(['error' => (string)($r['message'] ?? 'Surat tidak dapat dimuat.')], 422);
         keluar($r);
     }
 

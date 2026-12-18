@@ -24,13 +24,14 @@ page_head('Opini risiko', 'opini_analisa');
   <p class="bantu">Pilih penilaian tiap aspek, tekan <b>Buat narasi</b> untuk draf, lalu tinjau dan ubah sesuai pendapat Anda. Draf dibuat dari penilaian dan angka analisa saja (tanpa nama, NIK, atau alamat); jangan menulis data identitas di kolom catatan.</p>
   <div id="aspek"></div>
   <div class="kartu"><h2>Kesimpulan</h2>
+    <div class="aksi"><button type="button" id="btn-simpul">Buat kesimpulan dari 5C</button> <span class="bantu">Cukup pilih kelima penilaian; narasi yang masih kosong ikut dibuatkan.</span></div>
     <label for="tingkat">Tingkat risiko keseluruhan *</label>
-    <select id="tingkat"><option value="rendah">Rendah</option><option value="sedang">Sedang</option><option value="tinggi">Tinggi</option></select>
+    <select id="tingkat"><option value="">- belum ditentukan -</option><option value="rendah">Rendah</option><option value="sedang">Sedang</option><option value="tinggi">Tinggi</option></select>
     <label for="kesimpulan">Kesimpulan opini *</label><textarea id="kesimpulan" rows="4" maxlength="2000" style="width:100%"></textarea>
     <label for="mitigasi">Mitigasi yang disarankan</label><textarea id="mitigasi" rows="3" maxlength="1000" style="width:100%"></textarea>
     <button type="button" class="utama" id="kirim">Kirim opini</button>
   </div>
 </div>
 </div>
-<script src="assets/opini_analisa.js?v=2"></script>
+<script src="assets/opini_analisa.js?v=5"></script>
 <?php page_foot();

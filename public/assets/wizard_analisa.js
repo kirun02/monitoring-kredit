@@ -38,9 +38,23 @@
   // ---------- Langkah 1: produk ----------
   function infoBatas() {
     const p = master.produk.find(x => x.kd_skema === $('produk').value);
-    $('batas-info').textContent = p ? `Batas produk: plafon ${rp(p.plaf_min)} - ${Number(p.plaf_max) > 0 ? rp(p.plaf_max) : 'tanpa batas'}, bunga ${p.skbg_min}-${p.skbg_max}% p.a, tenor ${parseInt(p.jkwt_min)}-${parseInt(p.jkwt_max)} bulan. Di luar batas = ditolak sistem.` : '';
+    $('batas-info').textContent = p ? `Batas produk: plafon ${rp(p.plaf_min)} - ${Number(p.plaf_max) > 0 ? rp(p.plaf_max) : 'tanpa batas'}, bunga ${+(Number(p.skbg_min) / 12).toFixed(4)}-${+(Number(p.skbg_max) / 12).toFixed(4)}% per bulan, tenor ${parseInt(p.jkwt_min)}-${parseInt(p.jkwt_max)} bulan. Di luar batas = ditolak sistem.` : '';
   }
   $('produk').addEventListener('change', infoBatas);
+  // ambil koordinat dari perangkat (opsional; wajib HTTPS dan izin lokasi)
+  function ambilLokasi(latEl, lngEl, info) {
+    if (!navigator.geolocation) { info.textContent = 'Peramban tidak mendukung lokasi. Boleh dikosongkan.'; return; }
+    info.textContent = 'Mengambil lokasi...';
+    navigator.geolocation.getCurrentPosition(p => {
+      latEl.value = p.coords.latitude.toFixed(6); lngEl.value = p.coords.longitude.toFixed(6);
+      info.textContent = `Lokasi terambil, akurasi sekitar ${Math.round(p.coords.accuracy)} m.`;
+    }, e => { info.textContent = e.code === 1 ? 'Izin lokasi ditolak. Boleh dikosongkan.' : 'Lokasi tidak tersedia. Boleh dikosongkan.'; }, { enableHighAccuracy: true, timeout: 15000 });
+  }
+  $('lokasi-pemohon').addEventListener('click', () => ambilLokasi($('latitude'), $('longitude'), $('lokasi-pemohon-info')));
+
+  // produk CBS mengunci metode bunga
+  const METODE_CBS = { berjangka_tetap: 'bullet', angsuran_efektif: 'anuitas' };
+  $('produk-cbs').addEventListener('change', () => { $('metode').value = METODE_CBS[$('produk-cbs').value] || ''; });
 
   // ---------- Langkah 2: SLIK (IDEB) ----------
   const bln6 = v => (v && String(v).length >= 6) ? String(v).slice(0, 6) : '';
@@ -195,11 +209,15 @@
       jenis: sel(master.jenis_agunan.map(j => ({ v: j.kode, t: j.nama })), v.jenis), bukti_milik: teks('Bukti kepemilikan (SHM, BPKB, ...)', v.bukti_milik, 100),
       nomor_agunan: teks('Nomor agunan', v.nomor_agunan, 100), nama_pemilik: teks('Nama pemilik', v.nama_pemilik, 100), lokasi: teks('Lokasi / keterangan', v.lokasi, 250),
       nilai: el('input', { className: 'rp', inputMode: 'numeric', maxLength: 19, placeholder: 'Nilai agunan (Rp)' }),
+      latitude: teks('Latitude (opsional)', v.latitude, 12), longitude: teks('Longitude (opsional)', v.longitude, 12),
       kepemilikan: sel(master.hub_pemilik.map(o => ({ v: o, t: o })), v.kepemilikan), jenis_ikat: teks('Jenis pengikatan', v.jenis_ikat, 60), asuransi: teks('Asuransi', v.asuransi, 60),
     };
     if (v.nilai) setRpEl(f.nilai, v.nilai);
+    const info = el('span', { className: 'bantu' });
+    const lokasi = el('button', { type: 'button', className: 'edit-only', textContent: 'Ambil lokasi', disabled: terkunci() });
+    lokasi.addEventListener('click', () => ambilLokasi(f.latitude, f.longitude, info));
     const hapus = el('button', { type: 'button', className: 'edit-only', textContent: 'Hapus agunan', disabled: terkunci() });
-    const baris = el('div', { className: 'grid agunan-baris' }, ...Object.values(f), hapus);
+    const baris = el('div', { className: 'grid agunan-baris' }, ...Object.values(f), lokasi, info, hapus);
     baris.dataset.id = v.id || '';
     baris._f = f;
     baris.append(zonaFoto(baris, v));
@@ -212,7 +230,7 @@
   const setRpEl = (e, v) => { const n = Number(v) || 0; e.value = n ? n.toLocaleString('id-ID') : ''; };
   const barisAgunan = () => [...document.querySelectorAll('.agunan-baris')].map(b => ({
     id: Number(b.dataset.id) || 0, jenis: b._f.jenis.value, bukti_milik: b._f.bukti_milik.value, nomor_agunan: b._f.nomor_agunan.value, nama_pemilik: b._f.nama_pemilik.value,
-    lokasi: b._f.lokasi.value, nilai: Number(b._f.nilai.value.replace(/\D/g, '')) || 0, kepemilikan: b._f.kepemilikan.value, jenis_ikat: b._f.jenis_ikat.value, asuransi: b._f.asuransi.value }));
+    lokasi: b._f.lokasi.value, nilai: Number(b._f.nilai.value.replace(/\D/g, '')) || 0, kepemilikan: b._f.kepemilikan.value, jenis_ikat: b._f.jenis_ikat.value, asuransi: b._f.asuransi.value, latitude: b._f.latitude.value.trim(), longitude: b._f.longitude.value.trim() }));
   const kosong = a => !a.jenis && !a.nilai && !a.nomor_agunan && !a.nama_pemilik && !a.lokasi && !a.bukti_milik;
   function totalAgunan() { const t = barisAgunan().reduce((s, a) => s + a.nilai, 0); $('agunan-total').textContent = t.toLocaleString('id-ID'); return t; }
   $('agunan-tambah').addEventListener('click', () => tambahAgunan());
@@ -227,8 +245,8 @@
   // ---------- Langkah 5: perkiraan (hasil resmi dihitung server) ----------
   function isiTabel(id, baris) { $(id).replaceChildren(...baris.map(([a, b]) => el('tr', {}, el('td', { textContent: a }), el('td', { textContent: b, style: 'text-align:right' })))); }
   function tabelPenghasilan() {
-    const P = angka('plafon'), n = Math.max(1, num('tenor')), i = num('bunga') / 1200;
-    const angsuran = ($('metode').value === 'anuitas' && i > 0) ? P * i / (1 - Math.pow(1 + i, -n)) : P / n + P * i;
+    const P = angka('plafon'), n = Math.max(1, num('tenor')), i = num('bunga') / 100;   // bunga per bulan
+    const angsuran = $('metode').value === 'bullet' ? P * i : ($('metode').value === 'anuitas' && i > 0) ? P * i / (1 - Math.pow(1 + i, -n)) : P / n + P * i;
     const omset = angka('omset'), gross = omset - omset * num('hpp') / 100;
     const cicilan = Number($('cicilan-info').textContent.replace(/\D/g, '')) || 0;
     const net = gross + angka('lain') - angka('hidup') - angka('biaya-lain') - cicilan;
@@ -270,7 +288,8 @@
   // ---------- simpan per langkah ----------
   function payload(l) {
     if (l === 1) return { nik: $('nik').value.trim(), nama: $('nama').value.trim(), hp: $('hp').value.trim(), pekerjaan: $('pekerjaan').value.trim(), alamat: $('alamat').value.trim(),
-      tujuan: $('tujuan').value.trim(), plafon: angka('plafon'), tenor: num('tenor'), bunga: num('bunga'), metode: $('metode').value };
+      tujuan: $('tujuan').value.trim(), plafon: angka('plafon'), tenor: num('tenor'), bunga: Math.round(num('bunga') * 12 * 10000) / 10000, metode: $('metode').value, produk_cbs: $('produk-cbs').value,
+      latitude: $('latitude').value.trim(), longitude: $('longitude').value.trim(), kontak_nama: $('kontak-nama').value.trim(), kontak_hubungan: $('kontak-hubungan').value.trim(), kontak_hp: $('kontak-hp').value.trim() };
     if (l === 2) { hitungTotalSlik(); return slik ? { ada: true, file: slik.file, nomor_laporan: slik.nomor_laporan, posisi_data: slik.posisi_data, fasilitas: slik.fasilitas, terjelek: slik.terjelek } : { ada: false }; }
     if (l === 3) return { jawaban: [...document.querySelectorAll('#kualitas select')].map(s => ({ id_set_kualitatif: Number(s.dataset.id), id_narasi: Number(s.value) })) };
     if (l === 4) return { agunan: barisAgunan().filter(a => !kosong(a)) };
@@ -356,7 +375,11 @@
       analisaId = Number(a.id); status = a.status; $('kode-badge').textContent = '· ' + a.kode;
       $('produk').value = a.kd_skema; $('produk').disabled = true; infoBatas();
       ['nik', 'nama', 'hp', 'pekerjaan', 'alamat', 'tujuan'].forEach(k => $(k).value = a[k] || '');
-      setRp('plafon', a.plafon); $('tenor').value = a.tenor; $('bunga').value = a.bunga; $('metode').value = a.metode;
+      setRp('plafon', a.plafon); $('tenor').value = a.tenor; $('bunga').value = +(Number(a.bunga) / 12).toFixed(4); $('produk-cbs').value = a.produk_cbs || ''; $('metode').value = a.metode;
+      $('latitude').value = a.latitude ?? ''; $('longitude').value = a.longitude ?? '';
+      const kb = (a.keputusan || []).filter(k => k.jenis === 'kembalikan').pop();
+      $('info-kembali').textContent = kb && a.status === 'diajukan' ? `Dikembalikan komite (${kb.oleh || '-'}): ${kb.alasan}` : '';
+      $('kontak-nama').value = a.kontak_nama || ''; $('kontak-hubungan').value = a.kontak_hubungan || ''; $('kontak-hp').value = a.kontak_hp || '';
       if (B(a.slik_ada)) {
         slik = { ada: true, file: a.slik_file, nomor_laporan: a.slik_nomor_laporan, posisi_data: a.slik_posisi_data, nama: a.nama,
           fasilitas: (a.slik_fasilitas || []).map(f => ({ ljk: f.ljk, jenis: f.jenis, no_akad: f.no_akad, plafon: Number(f.plafon), baki: Number(f.baki_debet), bunga: Number(f.suku_bunga) || 0,

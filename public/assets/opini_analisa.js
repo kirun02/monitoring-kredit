@@ -69,7 +69,7 @@
     try {
       const r = await minta('ambil', { id }); const a = r.analisa, hak = r.hak;
       $('antrean').hidden = true; $('form').hidden = false; $('kode').textContent = '· ' + a.kode; $('link-detail').href = 'hasil_analisa.php?id=' + id;
-      $('ringkas').replaceChildren(baris('Pemohon', a.nama), baris('AO', a.ao || '-'), baris('Produk', a.kd_skema), baris('Plafon', rp(a.plafon)), baris('Tenor / bunga', `${a.tenor} bulan / ${Number(a.bunga)}% p.a (${a.metode})`), baris('Status', a.status));
+      $('ringkas').replaceChildren(baris('Pemohon', a.nama), baris('AO', a.ao || '-'), baris('Produk', a.nm_skema || a.kd_skema), baris('Plafon', rp(a.plafon)), baris('Tenor / bunga', `${a.tenor} bulan / ${+(Number(a.bunga) / 12).toFixed(4)}% per bulan (${{ bullet: 'efektif, pokok di akhir', anuitas: 'anuitas' }[a.metode] || a.metode})`), baris('Status', a.status));
       const th = el('tr', {}, ...['Status', 'Parameter', 'Nilai', 'Syarat', 'Keterangan'].map(x => el('th', { textContent: x })));
       $('hasil-tabel').replaceChildren(el('thead', {}, th), el('tbody', {}, ...(a.hasil_param || []).map(x => el('tr', {},
         el('td', { textContent: x.status, style: 'font-weight:600;color:' + (x.status === 'PASS' ? '#1a7f4b' : '#b3261e') }), td(x.nama_param), td(x.nilai), td(x.kriteria), td(x.keterangan)))));
@@ -77,6 +77,32 @@
       if (!hak.opini) { galat.textContent = 'Opini tidak dapat diisi: peran Anda bukan main risk atau status analisa bukan diperiksa.'; document.querySelectorAll('#form select, #form textarea, #form input, #form button').forEach(e => e.disabled = true); }
     } catch (x) { galat.textContent = pesan(x); }
   }
+
+  // satu tombol: lengkapi narasi yang kosong, lalu buat tingkat, kesimpulan, dan mitigasi
+  $('btn-simpul').addEventListener('click', async () => {
+    galat.textContent = ''; ok.textContent = '';
+    const belum = ASPEK.filter(a => !$('pen-' + a.k).value).map(a => a.judul);
+    if (belum.length) { galat.textContent = 'Pilih penilaian dulu: ' + belum.join(', ') + '.'; return; }
+    if ($('kesimpulan').value.trim() && !confirm('Ganti kesimpulan yang sudah ada dengan draf baru?')) return;
+    const tombol = $('btn-simpul'); tombol.disabled = true; $('kirim').disabled = true;
+    try {
+      const aspek = [];
+      for (const a of ASPEK) {
+        const pen = $('pen-' + a.k).value;
+        if ($('nar-' + a.k).value.trim().length < 10) {
+          tombol.textContent = `Membuat narasi ${a.judul}...`;
+          const n = await minta('opini_narasi', { id, aspek: a.k, penilaian: pen, catatan: $('cat-' + a.k).value.trim() });
+          $('nar-' + a.k).value = n.narasi; dariAi[a.k] = n.sumber === 'ai' ? 'AI' : 'templat';
+        }
+        aspek.push({ aspek: a.k, penilaian: pen, narasi: $('nar-' + a.k).value.trim() });
+      }
+      tombol.textContent = 'Menyusun kesimpulan...';
+      const r = await minta('opini_kesimpulan', { id, data: { aspek } });
+      $('tingkat').value = r.tingkat; $('kesimpulan').value = r.kesimpulan; $('mitigasi').value = r.mitigasi;
+      ok.textContent = r.sumber === 'ai' ? 'Draf dari AI. Tinjau sebelum dikirim.' : 'Draf dari templat (AI tidak tersedia). Tinjau sebelum dikirim.';
+    } catch (x) { galat.textContent = pesan(x); }
+    tombol.disabled = false; $('kirim').disabled = false; tombol.textContent = 'Buat kesimpulan dari 5C';
+  });
 
   $('kirim').addEventListener('click', async () => {
     galat.textContent = ''; ok.textContent = '';
@@ -88,6 +114,7 @@
     }
     const kes = $('kesimpulan').value.trim();
     if (kes.length < 10) { galat.textContent = 'Kesimpulan minimal 10 karakter.'; return; }
+    if (!$('tingkat').value) { galat.textContent = 'Tingkat risiko belum ditentukan.'; return; }
     if (!confirm('Kirim opini? Opini tidak dapat diubah setelah dikirim.')) return;
     $('kirim').disabled = true;
     try {

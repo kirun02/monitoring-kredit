@@ -4,6 +4,7 @@ require __DIR__ . '/lib.php';
 page_head('Daftar pengajuan kredit', 'daftar_analisa');
 ?>
 <link rel="stylesheet" href="assets/wizard_riplay.css?v=10">
+<style>#daftar .tombol-aksi { display: inline-block; padding: 4px 10px; border: 1px solid currentColor; border-radius: 6px; text-decoration: none; white-space: nowrap; }</style>
 <div id="daftar" class="wiz">
 <h1>Daftar pengajuan kredit</h1>
 <input type="hidden" id="csrf" value="<?= h(csrf_token()) ?>">
@@ -22,7 +23,12 @@ page_head('Daftar pengajuan kredit', 'daftar_analisa');
     </select></div>
   <div><label><input type="checkbox" id="antrean"> Antrean opini: diperiksa, belum ada opini main risk</label></div>
 </div>
-<div class="aksi"><button type="button" class="utama" id="btn-cari">Cari</button> <a href="wizard_analisa.php"><button type="button" id="btn-baru">+ Analisa baru</button></a></div>
+<div class="aksi">
+  <button type="button" class="utama" id="btn-cari">Cari</button> 
+  <a href="wizard_analisa.php">
+    <button type="button" id="btn-baru">+ Analisa baru</button>
+  </a>
+</div>
 </div>
 
 <div class="kartu">
@@ -32,5 +38,5 @@ page_head('Daftar pengajuan kredit', 'daftar_analisa');
 </div>
 <p class="galat" id="galat" role="alert"></p>
 </div>
-<script src="assets/daftar_analisa.js?v=3"></script>
+<script src="assets/daftar_analisa.js?v=6"></script>
 <?php page_foot();

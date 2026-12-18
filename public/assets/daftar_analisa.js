@@ -30,7 +30,13 @@
       const milik = Number(r.id_user) === uid;
       const aksi = el('td', {});
       const lanjut = r.status === 'diajukan' && milik;
-      aksi.append(el('a', { href: (lanjut ? 'wizard_analisa.php?id=' : 'hasil_analisa.php?id=') + encodeURIComponent(r.id), textContent: lanjut ? 'Lanjutkan' : 'Lihat' }));
+      aksi.append(el('a', { href: (lanjut ? 'wizard_analisa.php?id=' : 'hasil_analisa.php?id=') + encodeURIComponent(r.id), textContent: lanjut ? 'Lanjutkan' : 'Lihat', className: 'tombol-aksi' }));
+      const hak = r.hak || {}, id = encodeURIComponent(r.id);
+      const tombol = (teks, href) => aksi.append(' ', el('a', { href, textContent: teks, className: 'tombol-aksi' }));
+      if (hak.opini) tombol('Opini Risiko', 'opini_analisa.php?id=' + id);
+      if (hak.opini_kepatuhan) tombol('Opini Kepatuhan', 'kepatuhan_analisa.php?id=' + id);
+      if (hak.putus_akhir) tombol('Keputusan', 'keputusan_analisa.php?id=' + id);
+      if (hak.menunggu_opini) aksi.append(' ', el('button', { type: 'button', textContent: 'Keputusan', disabled: true, title: 'Menunggu opini main risk' }));
       const tr = el('tr', {},
         el('td', { textContent: r.kode }), el('td', { textContent: r.nama }), el('td', { textContent: r.ao || '-' }),
         el('td', { textContent: rp(r.plafon), style: 'text-align:right' }), el('td', { textContent: tgl(r.dibuat_pada) }),

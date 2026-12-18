@@ -5,7 +5,7 @@
   const tgl = v => v ? new Date(v).toLocaleString('id-ID') : '-';
   const LABEL = { diajukan: 'DIAJUKAN (belum final)', diperiksa: 'DIPERIKSA (menunggu opini risiko dan keputusan komite)', diterima: 'DITERIMA', ditolak: 'DITOLAK', dibatalkan: 'DIBATALKAN' };
   const WARNA = { diajukan: '#8a6d00', diperiksa: '#0b5cad', diterima: '#1a7f4b', ditolak: '#b3261e', dibatalkan: '#666' };
-  const JENIS = { deviasi_ajukan: 'Deviasi diajukan', deviasi_setuju: 'Deviasi disetujui', deviasi_tolak: 'Deviasi ditolak', batal: 'Dibatalkan', setuju: 'Kredit disetujui komite', tolak: 'Kredit ditolak komite' };
+  const JENIS = { deviasi_ajukan: 'Deviasi diajukan', deviasi_setuju: 'Deviasi disetujui', deviasi_tolak: 'Deviasi ditolak', batal: 'Dibatalkan', kembalikan: 'Dikembalikan ke AO', setuju: 'Kredit disetujui komite', tolak: 'Kredit ditolak komite' };
   const ASPEK = { character: 'Character', capacity: 'Capacity', collateral: 'Collateral', capital: 'Capital', condition: 'Condition' };
   const NILAI = { baik: 'baik', cukup: 'cukup', kurang: 'kurang' };
   const KEP = { sesuai: 'Sesuai', sesuai_bersyarat: 'Sesuai bersyarat', tidak_sesuai: 'Tidak sesuai' };
@@ -33,8 +33,8 @@
     $('status').textContent = LABEL[a.status] || a.status; $('status').style.color = WARNA[a.status] || 'inherit';
     $('alasan-sistem').textContent = a.alasan_sistem ? 'Alasan sistem: ' + a.alasan_sistem : '';
     $('ringkas').replaceChildren(baris('Pemohon', `${a.nama} (NIK ${a.nik})`), baris('AO', a.ao || '-'), baris('Produk', a.kd_skema), baris('Plafon', rp(a.plafon)),
-      baris('Tenor / bunga', `${a.tenor} bulan / ${Number(a.bunga)}% p.a (${a.metode})`), baris('Tujuan', a.tujuan || '-'), baris('Dibuat', tgl(a.dibuat_pada)), baris('Dihitung sistem', tgl(a.dihitung_pada)),
-      ...(a.plafon_disetujui != null ? [baris('Disetujui komite: plafon', rp(a.plafon_disetujui)), baris('Disetujui komite: tenor / bunga', `${a.tenor_disetujui} bulan / ${Number(a.bunga_disetujui)}% p.a`), baris('Syarat khusus', a.syarat_khusus || '-')] : []));
+      baris('Tenor / bunga', `${a.tenor} bulan / ${+(Number(a.bunga) / 12).toFixed(4)}% per bulan (${{ bullet: 'efektif, pokok di akhir', anuitas: 'anuitas' }[a.metode] || a.metode})`), baris('Tujuan', a.tujuan || '-'), baris('Lokasi pemohon', a.latitude != null && a.longitude != null ? `${a.latitude}, ${a.longitude}` : '-'), baris('Kontak darurat', a.kontak_nama ? `${a.kontak_nama}${a.kontak_hubungan ? ' (' + a.kontak_hubungan + ')' : ''} - ${a.kontak_hp}` : '-'), baris('Dibuat', tgl(a.dibuat_pada)), baris('Dihitung sistem', tgl(a.dihitung_pada)),
+      ...(a.plafon_disetujui != null ? [baris('Disetujui komite: plafon', rp(a.plafon_disetujui)), baris('Disetujui komite: tenor / bunga', `${a.tenor_disetujui} bulan / ${+(Number(a.bunga_disetujui) / 12).toFixed(4)}% per bulan`), baris('Syarat khusus', a.syarat_khusus || '-')] : []));
 
     $('hasil-tabel').replaceChildren(...tabel(['Status', 'Parameter', 'Nilai', 'Syarat', 'Keterangan'], (a.hasil_param || []).map(x => el('tr', {},
       el('td', { textContent: x.status, style: 'font-weight:600;color:' + (x.status === 'PASS' ? '#1a7f4b' : '#b3261e') }), td(x.nama_param), td(x.nilai), td(x.kriteria), td(x.keterangan)))));
@@ -57,14 +57,21 @@
 
     $('p-deviasi').hidden = !hak.ajukan_deviasi; $('p-batal').hidden = !hak.batalkan; $('p-opini').hidden = !hak.opini; $('link-opini').href = 'opini_analisa.php?id=' + id;
     $('p-kepatuhan').hidden = !hak.opini_kepatuhan; $('p-akhir').hidden = !hak.putus_akhir;
-    if (hak.putus_akhir) { if (!$('akhir-plafon').value) $('akhir-plafon').value = Math.round(Number(a.plafon)); if (!$('akhir-tenor').value) $('akhir-tenor').value = a.tenor; if ($('akhir-bunga').value === '') $('akhir-bunga').value = Number(a.bunga); }   // bawaan = yang diajukan
+    if (hak.putus_akhir) {   // keputusan diisi di halaman sendiri, karena ada isian biaya
+      const k = Object.assign(document.createElement('a'), { href: 'keputusan_analisa.php?id=' + a.id, textContent: 'Isi keputusan komite' });
+      $('p-akhir').replaceChildren(k);
+    }
     if (hak.menunggu_opini) ok.textContent = 'Menunggu opini main risk. Komite baru dapat memutus setelah ada opini.';
     $('panel').hidden = !(hak.ajukan_deviasi || hak.batalkan || hak.opini || hak.opini_kepatuhan || hak.putus_akhir);
     if (hak.lanjut) ok.replaceChildren(el('a', { href: 'wizard_analisa.php?id=' + id, textContent: 'Analisa ini masih dalam pengisian. Lanjutkan di wizard.' }));
   }
 
   async function muat() {
-    try { const r = await minta('ambil', { id }); render(r.analisa, r.hak); } catch (x) { galat.textContent = pesan(x); }
+    try {
+      const r = await minta('ambil', { id }); render(r.analisa, r.hak);
+      const buka = new URLSearchParams(location.search).get('buka');   // dari tombol di daftar pengajuan
+      if (['p-akhir', 'p-kepatuhan'].includes(buka) && !$(buka).hidden) $(buka).scrollIntoView({ behavior: 'smooth' });
+    } catch (x) { galat.textContent = pesan(x); }
   }
   // satu tempat untuk semua tindakan: validasi alasan, konfirmasi, kirim, muat ulang
   async function tindak(aksi, data, alasanId, tombol, konfirmasi) {
