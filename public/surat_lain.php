@@ -10,6 +10,7 @@ $bisaKoreksi = ($u['staff'] ?? '') !== 'ao';   // akun AO hanya menerbitkan dan 
 page_head('Pemberitahuan dan panggilan', 'surat_peringatan');
 ?>
 <link rel="stylesheet" href="assets/surat_peringatan.css">
+<style>[hidden]{display:none!important}</style>
 
 <div>
     <h1>Pemberitahuan tunggakan dan panggilan</h1>
@@ -584,6 +585,7 @@ page_head('Pemberitahuan dan panggilan', 'surat_peringatan');
         $('btnPreview').addEventListener('click', function() {
             var fd = susunData('preview');
             if (!fd) return;
+            if (koreksiId) fd.set('id', koreksiId);   // preview koreksi memakai surat yang sedang dikoreksi
             $('dlgMsg').innerHTML = '';
             mintaPdf(fd, this, 'Preview ' + NAMA[cur.jenis] + '-' + cur.urutan);
         });
@@ -660,7 +662,6 @@ page_head('Pemberitahuan dan panggilan', 'surat_peringatan');
         function aturModeForm(koreksi) {
             if (!koreksi) koreksiId = 0;
             $('boxAlasan').hidden = !koreksi;
-            $('btnPreview').hidden = koreksi;
             $('btnTerbit').textContent = koreksi ? 'Simpan koreksi & cetak' : 'Terbitkan & cetak';
         }
 

@@ -3,6 +3,7 @@
  * Pembuat PDF surat pemberitahuan tunggakan dan surat panggilan (mPDF). POST saja (CSRF dicek lib.php).
  *
  *   mode=preview   rekening, tipe, + isian form  -> PDF ber-watermark PREVIEW (tidak menyimpan apa pun)
+ *                  id (opsional)                 -> preview koreksi: surat yang sedang dikoreksi, isian form menimpa isi tersimpan
  *   mode=terbit    rekening, tipe, + isian form  -> simpan ke riwayat_surat_lain lewat API, lalu PDF
  *   mode=cetak     id                            -> PDF dari surat yang sudah terbit (jumlah cetak bertambah)
  *   mode=koreksi   id, alasan, + isian form      -> ubah surat yang sudah terbit (akun non-AO), lalu PDF baru
@@ -104,7 +105,7 @@ if (($u['staff'] ?? '') === 'ao') {
 }
 
 $rek = pt('rekening', 15);
-if ($mode === 'preview' || $mode === 'terbit') {
+if ($mode === 'terbit' || ($mode === 'preview' && (int)($_POST['id'] ?? 0) < 1)) {
     if (!preg_match('/^[0-9A-Za-z]{1,15}$/', $rek)) galat('Nomor rekening tidak valid.');
     if ($tipe !== 'pemberitahuan' && $tipe !== 'panggilan') galat('Jenis surat tidak valid.');
 }
@@ -161,6 +162,31 @@ try {
         header('Cache-Control: no-store');
         echo json_encode(['ok' => true, 'message' => (string)($r['message'] ?? 'Surat dibatalkan.')], JSON_UNESCAPED_UNICODE);
         exit;
+    }
+
+    // ---------- preview koreksi (surat yang sudah terbit, belum disimpan) ----------
+    if ($mode === 'preview' && (int)($_POST['id'] ?? 0) > 0) {
+        $r = api_call('ambil', ['id' => (int)$_POST['id'], 'ao' => $ao], $path);
+        if (($r['status'] ?? '') !== 'success') galat((string)($r['message'] ?? 'Surat tidak dapat dimuat.'));
+        $s = $r['surat'];
+        $tgl  = function ($v, $asal) { return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : $asal; };
+        $isi  = function ($v, $asal) { return $v !== '' ? $v : $asal; };
+        $lain = (float)str_replace(',', '.', $isian['lain'] !== '' ? $isian['lain'] : (string)$s['lain']);
+        $tm   = str_replace(',', '.', $isian['total']);
+        $hitung = (float)$s['pokok'] + (float)$s['bunga'] + (float)$s['denda'] + $lain;
+        $pb = $s['jenis'] === 'pemberitahuan';
+        $s = array_merge($s, [
+            'nomor' => $isi($isian['nomor_surat'], $s['nomor']), 'tgl_surat' => $tgl($isian['tgl_surat'], $s['tgl_surat']),
+            'tgl_batas' => $pb ? $tgl($isian['batas'], $s['tgl_batas']) : '', 'tgl_hadir' => $pb ? '' : $tgl($isian['tgl_hadir'], $s['tgl_hadir']),
+            'lain' => $lain, 'total' => ($pb && preg_match('/^\d{1,15}(\.\d{1,2})?$/', $tm)) ? (float)$tm : $hitung,
+            'pejabat' => $isi($isian['pejabat'], $s['pejabat']), 'jabatan' => $isi($isian['jabatan'], $s['jabatan']),
+            'bank' => $isi($isian['bank'], $s['bank']), 'kota' => $isi($isian['kota'], $s['kota']),
+            'no_pk' => $isi($isian['pk_nomor'], $s['no_pk']), 'tung_dari' => $tgl($isian['tung_dari'], $s['tung_dari']), 'tung_sampai' => $tgl($isian['tung_sampai'], $s['tung_sampai']),
+            'jam_hadir' => $isi($isian['jam_hadir'], $s['jam_hadir']), 'tempat' => $isi($isian['tempat'], $s['tempat']),
+            'pic' => $isi($isian['pic'], $s['pic']), 'kontak' => $isian['kontak'] !== '' ? $isian['kontak'] : $s['kontak'],
+            'ref_nomor' => $isi($isian['ref_nomor'], $s['ref_nomor']), 'ref_tgl' => $tgl($isian['ref_tgl'], $s['ref_tgl']),
+        ]);
+        kirim_pdf(render_pdf(sl_html($s), true, 'PREVIEW ' . judul_surat($s)), nama_file($s['nama'], $s['jenis'], true), $s['nomor']);
     }
 
     // ---------- preview ----------

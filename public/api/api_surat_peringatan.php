@@ -5,6 +5,7 @@
  *   GET ?jenis=daftar&page=&nama=&min_hari=   -> {debitur:[...], total, total_page, page}
  *   GET ?jenis=siapkan&rekening=              -> {sp_ke, debitur, default, sebelumnya, menunggu_batas}
  *   GET ?jenis=riwayat&rekening=              -> {riwayat:[...], sp_berikut}
+ *   GET ?jenis=surat&id=                      -> {surat:{...}} isi SP terbit untuk form koreksi (akun non-AO)
  *
  * Penerbitan dan cetak PDF lewat ../sp_pdf.php (POST), bukan di sini.
  * Kode AO untuk akun staff 'ao' dipaksa dari sesi (kunci 'kode_ao'); isi dari browser tidak dipercaya.
@@ -63,6 +64,14 @@ try {
     if ($jenis === 'siapkan' || $jenis === 'riwayat') {
         $r = api_call($jenis, ['rekening' => rek_get(), 'ao' => $ao], $path);
         if (($r['status'] ?? '') !== 'success') keluar(['error' => (string)($r['message'] ?? 'Data tidak dapat dimuat.')], 422);
+        keluar($r);
+    }
+
+    if ($jenis === 'surat') {
+        $id = (int)($_GET['id'] ?? 0);
+        if ($id < 1) keluar(['error' => 'id wajib diisi.'], 422);
+        $r = api_call('ambil', ['id' => $id, 'ao' => $ao], $path);
+        if (($r['status'] ?? '') !== 'success') keluar(['error' => (string)($r['message'] ?? 'Surat tidak dapat dimuat.')], 422);
         keluar($r);
     }
 

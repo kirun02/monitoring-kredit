@@ -3,10 +3,13 @@
 require __DIR__ . '/lib.php';
 
 $SP = require __DIR__ . '/sp_config.php';
+$u  = auth_user() ?? [];
+$bisaKoreksi = ($u['staff'] ?? '') !== 'ao';   // akun AO hanya menerbitkan dan mencetak ulang; koreksi dan pembatalan untuk non-AO
 
 page_head('Surat peringatan', 'surat_peringatan');
 ?>
 <link rel="stylesheet" href="assets/surat_peringatan.css">
+<style>[hidden]{display:none!important}</style>
 
 <div>
     <h1>Surat peringatan</h1>
@@ -113,14 +116,42 @@ page_head('Surat peringatan', 'surat_peringatan');
                     <label class="lbl-f" for="pejabat">Pejabat penandatangan <span class="wajib">*</span></label>
                     <select class="fi" id="pejabat"></select>
                 </div>
+                <div class="lebar" id="boxAlasan" hidden>
+                    <label class="lbl-f" for="alasan">Alasan koreksi <span class="wajib">*</span></label>
+                    <input class="fi" id="alasan" name="alasan" maxlength="200" placeholder="Contoh: salah ketik nominal">
+                </div>
             </div>
             <p class="muted" style="margin-top:10px" id="totalSurat"></p>
-            <p class="muted" style="margin-top:10px">Tunggakan pokok, bunga, dan denda terisi dari nominatif terbaru dan boleh dikoreksi di atas (nilai asli dicatat di riwayat bila diubah). Surat yang sudah diterbitkan tidak dapat diubah, hanya dicetak ulang.</p>
+            <p class="muted" style="margin-top:10px" id="dCatatan" hidden></p>
+            <p class="muted" style="margin-top:10px">Tunggakan pokok, bunga, dan denda terisi dari nominatif terbaru dan boleh dikoreksi di atas (nilai asli dicatat di riwayat bila diubah). Surat yang sudah terbit tetap bisa dikoreksi lewat lencana SP-nya di daftar.</p>
         </form>
     </div>
     <div class="sp-f">
         <button type="button" class="btn" id="btnPreview">Preview PDF</button>
         <button type="button" class="btn primary" id="btnTerbit">Terbitkan &amp; cetak</button>
+    </div>
+</dialog>
+
+<!-- DIALOG AKSI SP TERBIT -->
+<dialog class="sp-dlg" id="dlgAksi" aria-labelledby="aksiJudul">
+    <div class="sp-h">
+        <h2 id="aksiJudul">SP</h2>
+        <button type="button" class="btn" id="aksiTutup" aria-label="Tutup">&times;</button>
+    </div>
+    <div class="sp-b">
+        <div id="aksiMsg" aria-live="polite"></div>
+        <div id="aksiInfo"></div>
+        <div id="boxBatal" hidden style="margin-top:12px">
+            <label class="lbl-f" for="aksiAlasan">Alasan pembatalan <span class="wajib">*</span></label>
+            <input class="fi" id="aksiAlasan" maxlength="200" placeholder="Contoh: salah debitur">
+            <p class="muted">Hanya SP terakhir yang bisa dibatalkan. Surat dihapus dari daftar, nomornya bisa dipakai lagi, dan SP-nya bisa diterbitkan ulang. Isinya tetap tersimpan di catatan perubahan.</p>
+            <button type="button" class="btn" id="btnBatalYa">Ya, batalkan SP</button>
+        </div>
+    </div>
+    <div class="sp-f">
+        <button type="button" class="btn" id="btnAksiBatal">Batalkan SP</button>
+        <button type="button" class="btn" id="btnAksiKoreksi">Koreksi</button>
+        <button type="button" class="btn primary" id="btnAksiCetak">Cetak ulang</button>
     </div>
 </dialog>
 
@@ -141,11 +172,12 @@ page_head('Surat peringatan', 'surat_peringatan');
     (function() {
         var CFG = <?= json_encode(['bank' => $SP['bank'], 'kota' => $SP['kota'], 'batas_hari' => $SP['batas_hari'], 'pejabat' => $SP['pejabat']], JSON_UNESCAPED_UNICODE) ?>,
             CSRF = <?= json_encode(csrf_token()) ?>,
+            BISA_KOREKSI = <?= json_encode($bisaKoreksi) ?>,
             HARI_INI = <?= json_encode(date('Y-m-d')) ?>,
             msgBox = document.getElementById('msg'),
             fSp = document.getElementById('fSp'),
             f = fSp.elements,
-            hal = 1, totalHal = 1, kata = '', minHari = 1, rows = [], cur = null, batasManual = false, sending = false, pdfUrl = null;
+            hal = 1, totalHal = 1, kata = '', minHari = 1, rows = [], cur = null, batasManual = false, koreksiId = 0, aksiSurat = null, sending = false, pdfUrl = null;
 
         function $(id) { return document.getElementById(id); }
         function esc(s) {
@@ -208,7 +240,7 @@ page_head('Surat peringatan', 'surat_peringatan');
             (x.riwayat || []).forEach(function(s) { ada[s.sp_ke] = s; });
             var badges = [1, 2, 3].map(function(k) {
                 var s = ada[k];
-                return s ? '<button type="button" class="sp-badge" data-id="' + s.id + '" title="' + esc(s.nomor + ' · batas ' + tgl(s.batas) + ' · dicetak ' + s.cetak + 'x · klik untuk cetak ulang') + '">SP-' + k + ' · ' + esc(tgl(s.tanggal)) + '</button>'
+                return s ? '<button type="button" class="sp-badge" data-id="' + s.id + '" title="' + esc(s.nomor + ' · batas ' + tgl(s.batas) + ' · dicetak ' + s.cetak + 'x · klik untuk cetak ulang / koreksi') + '">SP-' + k + ' · ' + esc(tgl(s.tanggal)) + '</button>'
                          : '<span class="sp-badge kosong">SP-' + k + '</span>';
             }).join('');
             var aksi = x.sp_berikut > 0
@@ -237,7 +269,7 @@ page_head('Surat peringatan', 'surat_peringatan');
             var b = e.target.closest('[data-buat]');
             if (b) { bukaForm(rows[+b.getAttribute('data-buat')]); return; }
             var c = e.target.closest('.sp-badge[data-id]');
-            if (c) cetakUlang(+c.getAttribute('data-id'));
+            if (c) bukaAksi(+c.getAttribute('data-id'));
         });
 
         // ---------- form terbit ----------
@@ -250,6 +282,7 @@ page_head('Surat peringatan', 'surat_peringatan');
         function bukaForm(x) {
             if (!x) return;
             $('dlgMsg').innerHTML = '';
+            aturModeForm(false);
             ambil('api/api_surat_peringatan.php?jenis=siapkan&rekening=' + encodeURIComponent(x.rekening)).then(function(r) {
                 if (!r.ok) { flash(msgBox, false, (r.d && r.d.error) || 'Data surat belum bisa dimuat.'); return; }
                 cur = r.d;
@@ -308,11 +341,12 @@ page_head('Surat peringatan', 'surat_peringatan');
 
         function susunData(mode) {
             var nomor = f.nomor_surat.value.trim();
-            if (mode === 'terbit' && !/^\d{1,5}\/\S+$/.test(nomor)) { flash($('dlgMsg'), false, 'Nomor surat wajib diisi, diawali nomor urut (contoh 010/ADM/DAK/XI/2026).'); f.nomor_surat.focus(); return null; }
+            if (mode === 'koreksi' && !f.alasan.value.trim()) { flash($('dlgMsg'), false, 'Alasan koreksi wajib diisi.'); f.alasan.focus(); return null; }
+            if (mode !== 'preview' && !/^\d{1,5}\/\S+$/.test(nomor)) { flash($('dlgMsg'), false, 'Nomor surat wajib diisi, diawali nomor urut (contoh 010/ADM/DAK/XI/2026).'); f.nomor_surat.focus(); return null; }
             if (!f.tgl_surat.value) { flash($('dlgMsg'), false, 'Tanggal surat wajib diisi.'); f.tgl_surat.focus(); return null; }
             if (!f.batas.value) { flash($('dlgMsg'), false, 'Batas waktu wajib diisi.'); f.batas.focus(); return null; }
             if (f.batas.value < f.tgl_surat.value) { flash($('dlgMsg'), false, 'Batas waktu tidak boleh sebelum tanggal surat.'); f.batas.focus(); return null; }
-            if (mode === 'terbit' && !f.pk_nomor.value.trim()) { flash($('dlgMsg'), false, 'Nomor Perjanjian Kredit wajib diisi.'); f.pk_nomor.focus(); return null; }
+            if (mode !== 'preview' && !f.pk_nomor.value.trim()) { flash($('dlgMsg'), false, 'Nomor Perjanjian Kredit wajib diisi.'); f.pk_nomor.focus(); return null; }
             if (!f.pk_tgl.value) { flash($('dlgMsg'), false, 'Tanggal Perjanjian Kredit wajib diisi.'); f.pk_tgl.focus(); return null; }
             if (!$('boxHari').hidden && !f.hari_bayar.value) { flash($('dlgMsg'), false, 'Tanggal bayar tiap bulan wajib diisi.'); f.hari_bayar.focus(); return null; }
             if (!f.kota.value.trim() || !f.bank.value.trim()) { flash($('dlgMsg'), false, 'Kota dan nama bank wajib diisi.'); return null; }
@@ -378,22 +412,136 @@ page_head('Surat peringatan', 'surat_peringatan');
         $('btnPreview').addEventListener('click', function() {
             var fd = susunData('preview');
             if (!fd) return;
+            if (koreksiId) fd.set('id', koreksiId);   // preview koreksi memakai surat yang sedang dikoreksi, bukan SP berikutnya
             $('dlgMsg').innerHTML = '';
             mintaPdf(fd, this, 'Preview SP-' + cur.sp_ke);
         });
 
         $('btnTerbit').addEventListener('click', function() {
-            var fd = susunData('terbit');
+            var mode = koreksiId ? 'koreksi' : 'terbit';
+            var fd = susunData(mode);
             if (!fd) return;
-            if (!confirm('Terbitkan SP-' + cur.sp_ke + ' untuk ' + cur.debitur.nama + ' dengan nomor ' + f.nomor_surat.value.trim() + '?\nSurat yang sudah terbit tidak dapat diubah.')) return;
+            if (koreksiId) fd.set('id', koreksiId);
+            var tanya = koreksiId
+                ? 'Simpan koreksi SP-' + cur.sp_ke + ' (' + cur.debitur.nama + ') dengan nomor ' + f.nomor_surat.value.trim() + '?\nPerubahan dicatat beserta alasannya.'
+                : 'Terbitkan SP-' + cur.sp_ke + ' untuk ' + cur.debitur.nama + ' dengan nomor ' + f.nomor_surat.value.trim() + '?\nSetelah terbit, perubahan hanya lewat Koreksi.';
+            if (!confirm(tanya)) return;
             $('dlgMsg').innerHTML = '';
             mintaPdf(fd, this, 'SP-' + cur.sp_ke + ' · ' + f.nomor_surat.value.trim()).then(function(ok) {
                 if (!ok) return;
                 dlgForm.close();
-                flash(msgBox, true, 'SP-' + cur.sp_ke + ' ' + cur.debitur.nama + ' berhasil diterbitkan.');
+                flash(msgBox, true, 'SP-' + cur.sp_ke + ' ' + cur.debitur.nama + (koreksiId ? ' berhasil dikoreksi.' : ' berhasil diterbitkan.'));
                 muatDaftar(hal);
             });
         });
+
+        // ---------- surat yang sudah terbit: cetak ulang, koreksi, batalkan ----------
+        var dlgAksi = $('dlgAksi');
+
+        function cariSurat(id) {
+            for (var i = 0; i < rows.length; i++) {
+                var a = rows[i].riwayat || [];
+                for (var j = 0; j < a.length; j++) if (a[j].id === id) return a[j];
+            }
+            return null;
+        }
+
+        function bukaAksi(id) {
+            var s = cariSurat(id);
+            if (!s) { cetakUlang(id); return; }
+            aksiSurat = s;
+            $('aksiMsg').innerHTML = '';
+            $('boxBatal').hidden = true;
+            $('aksiAlasan').value = '';
+            $('aksiJudul').textContent = 'SP-' + s.sp_ke;
+            $('aksiInfo').innerHTML = '<div style="font-weight:600">' + esc(s.nomor) + '</div>' +
+                '<div class="muted">Tanggal surat ' + esc(tgl(s.tanggal)) + ' · batas ' + esc(tgl(s.batas)) + ' · dicetak ' + esc(s.cetak) + 'x</div>';
+            $('btnAksiKoreksi').hidden = !BISA_KOREKSI;
+            $('btnAksiBatal').hidden = !BISA_KOREKSI;
+            if (typeof dlgAksi.showModal === 'function') dlgAksi.showModal(); else dlgAksi.setAttribute('open', '');
+        }
+
+        $('aksiTutup').addEventListener('click', function() { dlgAksi.close(); });
+        $('btnAksiCetak').addEventListener('click', function() { dlgAksi.close(); cetakUlang(aksiSurat.id); });
+        $('btnAksiKoreksi').addEventListener('click', function() { dlgAksi.close(); bukaKoreksi(aksiSurat.id); });
+        $('btnAksiBatal').addEventListener('click', function() { $('boxBatal').hidden = false; $('aksiAlasan').focus(); });
+
+        $('btnBatalYa').addEventListener('click', function() {
+            var alasan = $('aksiAlasan').value.trim(), tombol = this;
+            if (!alasan) { flash($('aksiMsg'), false, 'Alasan pembatalan wajib diisi.'); $('aksiAlasan').focus(); return; }
+            if (!confirm('Batalkan SP-' + aksiSurat.sp_ke + ' nomor ' + aksiSurat.nomor + '?\nSurat dihapus dari daftar; isinya tetap tersimpan di catatan perubahan.')) return;
+            var fd = new FormData();
+            fd.set('_csrf', CSRF); fd.set('mode', 'batal'); fd.set('id', aksiSurat.id); fd.set('alasan', alasan);
+            tombol.disabled = true;
+            fetch('sp_pdf.php', { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } }).then(function(r) {
+                if (r.status === 401) { location.href = 'login.php'; throw new Error(401); }
+                return r.json().catch(function() { return {}; }).then(function(d) { return { ok: r.ok, d: d }; });
+            }).then(function(x) {
+                tombol.disabled = false;
+                if (!x.ok) { flash($('aksiMsg'), false, x.d.error || 'Pembatalan gagal.'); return; }
+                dlgAksi.close();
+                flash(msgBox, true, x.d.message || 'SP dibatalkan.');
+                muatDaftar(hal);
+            }).catch(function() { tombol.disabled = false; flash($('aksiMsg'), false, 'Permintaan gagal. Periksa koneksi lalu cek daftar sebelum mengulang.'); });
+        });
+
+        // tampilan form: SP baru atau koreksi
+        function aturModeForm(koreksi) {
+            if (!koreksi) koreksiId = 0;
+            $('boxAlasan').hidden = !koreksi;
+            $('dCatatan').hidden = !koreksi;   // catatan koreksi hanya tampil saat koreksi
+            $('btnTerbit').textContent = koreksi ? 'Simpan koreksi & cetak' : 'Terbitkan & cetak';
+        }
+
+        function bukaKoreksi(id) {
+            $('dlgMsg').innerHTML = '';
+            ambil('api/api_surat_peringatan.php?jenis=surat&id=' + id).then(function(r) {
+                if (!r.ok) { flash(msgBox, false, (r.d && r.d.error) || 'Surat belum bisa dimuat.'); return; }
+                var s = r.d.surat;
+                cur = { sp_ke: s.sp_ke, sebelumnya: null, menunggu_batas: false, 'default': {},
+                        debitur: { rekening: s.rekening, nama: s.nama, alamat: s.alamat, pokok: s.pokok, bunga: s.bunga, denda: s.denda, hari: s.hari_tung, xnunggak: s.xnunggak, tgl_posisi: s.tgl_posisi, tgl_pinjam: '' } };
+                var d = cur.debitur;
+                fSp.reset();
+                aturModeForm(true);
+                koreksiId = id;
+                batasManual = true;   // batas waktu tidak ikut berubah otomatis saat tanggal surat diganti
+                $('spWarn').hidden = true;
+                $('dlgJudul').textContent = 'Koreksi SP-' + s.sp_ke;
+                $('dNama').textContent = d.nama;
+                $('dMeta').textContent = d.rekening + (d.alamat ? ' · ' + d.alamat : '');
+                $('dSum').innerHTML = [['Hari tunggak', d.hari + ' hari (' + d.xnunggak + 'x)'], ['Posisi data', tgl(d.tgl_posisi)]].map(function(x) {
+                    return '<div class="stat"><span>' + esc(x[0]) + '</span><b>' + esc(x[1]) + '</b></div>';
+                }).join('');
+
+                f.nomor_surat.value = s.nomor;
+                f.tgl_surat.value = s.tgl_surat;
+                f.batas.value = s.tgl_batas;
+                f.pk_nomor.value = s.no_pk;
+                f.pk_tgl.value = s.tgl_pk;
+                f.hari_bayar.value = String(s.hari_bayar || '');
+                $('boxHari').hidden = false;   // saat koreksi tanggal bayar tiap bulan selalu bisa diubah
+                f.pokok.value = String(+s.pokok || 0);
+                f.bunga.value = String(+s.bunga || 0);
+                f.denda.value = String(+s.denda || 0);
+                f.lain.value = String(+s.lain || 0);
+                f.kota.value = s.kota;
+                f.bank.value = s.bank;
+                var idx = -1;
+                CFG.pejabat.forEach(function(p, i) { if (p.nama === s.pejabat && p.jabatan === s.jabatan) idx = i; });
+                if (idx < 0) {   // pejabat lama tidak ada di daftar sekarang: tambahkan agar tetap terpilih
+                    CFG.pejabat.push({ nama: s.pejabat, jabatan: s.jabatan });
+                    idx = CFG.pejabat.length - 1;
+                    $('pejabat').insertAdjacentHTML('beforeend', '<option value="' + idx + '">' + esc(s.pejabat + ' — ' + s.jabatan) + '</option>');
+                }
+                $('pejabat').value = String(idx);
+                f.alasan.value = '';
+                hitungTotal();
+                $('dCatatan').textContent = 'Koreksi mengubah isi SP yang sudah terbit. Siapa, kapan, alasan, dan isi sebelum/sesudahnya dicatat. Nama, alamat, dan posisi data dari saat terbit tidak berubah. ' +
+                    (s.sp_ke < 3 ? 'Nomor, tanggal, dan batas waktu SP ini juga tampil di SP berikutnya, sehingga cetak ulang SP berikutnya ikut berubah.' : '');
+                if (typeof dlgForm.showModal === 'function') dlgForm.showModal(); else dlgForm.setAttribute('open', '');
+                f.alasan.focus();
+            }).catch(function() { flash(msgBox, false, 'Permintaan gagal. Periksa koneksi.'); });
+        }
 
         function cetakUlang(id) {
             var fd = new FormData();

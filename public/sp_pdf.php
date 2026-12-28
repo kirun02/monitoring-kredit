@@ -3,8 +3,11 @@
  * Pembuat PDF surat peringatan (mPDF). POST saja (CSRF dicek lib.php).
  *
  *   mode=preview   rekening, + isian form          -> PDF ber-watermark PREVIEW (tidak menyimpan apa pun)
+ *                  id (opsional)                   -> preview koreksi: SP yang sedang dikoreksi, isian form menimpa isi tersimpan
  *   mode=terbit    rekening, sp_ke, + isian form    -> simpan ke riwayat_sp lewat API, lalu PDF
  *   mode=cetak     id                               -> PDF dari surat yang sudah terbit (jumlah cetak bertambah)
+ *   mode=koreksi   id, alasan, + isian form         -> ubah SP yang sudah terbit (akun non-AO), lalu PDF baru
+ *   mode=batal     id, alasan                       -> batalkan SP terakhir yang salah terbit (akun non-AO); jawaban JSON {ok:true}
  *
  * Sukses : Content-Type application/pdf (header X-SP-Nomor = nomor surat).
  * Gagal  : JSON {"error": "..."} dengan kode 4xx/5xx.
@@ -52,7 +55,7 @@ function render_pdf($html, $preview, $judul)
 
     $m = new \Mpdf\Mpdf([
         'mode' => 'utf-8', 'format' => 'A4',
-        'margin_left' => 25, 'margin_right' => 20, 'margin_top' => 15, 'margin_bottom' => 13,
+        'margin_left' => 25, 'margin_right' => 20, 'margin_top' => 20, 'margin_bottom' => 18,
         'default_font' => 'freesans', 'default_font_size' => 10.5,
         'tempDir' => $tmp,
     ]);
@@ -102,7 +105,7 @@ if (($u['staff'] ?? '') === 'ao') {
 }
 
 $rek = pt('rekening', 15);
-if ($mode !== 'cetak' && !preg_match('/^[0-9A-Za-z]{1,15}$/', $rek)) galat('Nomor rekening tidak valid.');
+if (($mode === 'terbit' || ($mode === 'preview' && (int)($_POST['id'] ?? 0) < 1)) && !preg_match('/^[0-9A-Za-z]{1,15}$/', $rek)) galat('Nomor rekening tidak valid.');
 
 // isian form yang diteruskan ke API (backend memvalidasi ulang semuanya)
 $isian = [
@@ -110,7 +113,7 @@ $isian = [
     'pk_nomor' => pt('pk_nomor', 60), 'pk_tgl' => pt('pk_tgl', 10), 'lain' => pt('lain', 20),
     'bank' => pt('bank', 100), 'kota' => pt('kota', 50), 'pejabat' => pt('pejabat', 100), 'jabatan' => pt('jabatan', 100),
     'hari_bayar' => pt('hari_bayar', 2),
-    'pokok' => pt('pokok', 20), 'bunga' => pt('bunga', 20), 'denda' => pt('denda', 20),
+    'pokok' => pt('pokok', 20), 'bunga' => pt('bunga', 20), 'denda' => pt('denda', 20), 'alasan' => pt('alasan', 200),
 ];
 
 try {
@@ -118,10 +121,35 @@ try {
     if ($mode === 'cetak') {
         $id = (int)($_POST['id'] ?? 0);
         if ($id < 1) galat('id wajib diisi.');
-        $r = api_call('cetak_ulang', ['id' => $id], $path);
+        $r = api_call('cetak_ulang', ['id' => $id, 'ao' => $ao], $path);
         if (($r['status'] ?? '') !== 'success') galat((string)($r['message'] ?? 'Surat tidak dapat dimuat.'));
         $s = $r['surat'];
         kirim_pdf(render_pdf(sp_html($s), false, 'SP' . $s['sp_ke'] . ' ' . $s['nomor']), nama_file($s['nama'], $s['sp_ke'], false), $s['nomor']);
+    }
+
+    // ---------- koreksi ----------
+    if ($mode === 'koreksi') {
+        $id = (int)($_POST['id'] ?? 0);
+        if ($id < 1) galat('id wajib diisi.');
+        $r = api_call('koreksi', array_merge($isian, ['id' => $id, 'oleh' => $oleh, 'ao' => $ao]), $path);
+        if (($r['status'] ?? '') !== 'success') galat((string)($r['message'] ?? 'Koreksi gagal disimpan.'));
+        $s = $r['surat'];
+        // perubahan sudah tersimpan; kalau PDF gagal dibuat, masih bisa diambil lewat cetak ulang
+        kirim_pdf(render_pdf(sp_html($s), false, 'SP' . $s['sp_ke'] . ' ' . $s['nomor']), nama_file($s['nama'], $s['sp_ke'], false), $s['nomor']);
+    }
+
+    // ---------- batal ----------
+    if ($mode === 'batal') {
+        $id = (int)($_POST['id'] ?? 0);
+        if ($id < 1) galat('id wajib diisi.');
+        if ($isian['alasan'] === '') galat('Alasan pembatalan wajib diisi.');
+        $r = api_call('batal', ['id' => $id, 'alasan' => $isian['alasan'], 'oleh' => $oleh, 'ao' => $ao], $path);
+        if (($r['status'] ?? '') !== 'success') galat((string)($r['message'] ?? 'Pembatalan gagal.'));
+        http_response_code(200);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store');
+        echo json_encode(['ok' => true, 'message' => (string)($r['message'] ?? 'SP dibatalkan.')], JSON_UNESCAPED_UNICODE);
+        exit;
     }
 
     // ---------- terbit ----------
@@ -133,6 +161,26 @@ try {
         $s = $r['surat'];
         // surat sudah tercatat; kalau PDF gagal dibuat, masih bisa diambil lewat cetak ulang
         kirim_pdf(render_pdf(sp_html($s), false, 'SP' . $s['sp_ke'] . ' ' . $s['nomor']), nama_file($s['nama'], $s['sp_ke'], false), $s['nomor']);
+    }
+
+    // ---------- preview koreksi (SP yang sudah terbit, belum disimpan) ----------
+    if ($mode === 'preview' && (int)($_POST['id'] ?? 0) > 0) {
+        $r = api_call('ambil', ['id' => (int)$_POST['id'], 'ao' => $ao], $path);
+        if (($r['status'] ?? '') !== 'success') galat((string)($r['message'] ?? 'Surat tidak dapat dimuat.'));
+        $s = $r['surat'];
+        $tgl = function ($v, $asal) { return preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) ? $v : $asal; };
+        $pokok = angka_atau($isian['pokok'], $s['pokok']); $bunga = angka_atau($isian['bunga'], $s['bunga']);
+        $denda = angka_atau($isian['denda'], $s['denda']); $lain = angka_atau($isian['lain'], $s['lain']);
+        $s = array_merge($s, [
+            'nomor' => $isian['nomor_surat'] !== '' ? $isian['nomor_surat'] : $s['nomor'],
+            'tgl_surat' => $tgl($isian['tgl_surat'], $s['tgl_surat']), 'tgl_batas' => $tgl($isian['batas'], $s['tgl_batas']),
+            'pokok' => $pokok, 'bunga' => $bunga, 'denda' => $denda, 'lain' => $lain, 'total' => $pokok + $bunga + $denda + $lain,
+            'pejabat' => $isian['pejabat'] !== '' ? $isian['pejabat'] : $s['pejabat'], 'jabatan' => $isian['jabatan'] !== '' ? $isian['jabatan'] : $s['jabatan'],
+            'no_pk' => $isian['pk_nomor'] !== '' ? $isian['pk_nomor'] : $s['no_pk'], 'tgl_pk' => $tgl($isian['pk_tgl'], $s['tgl_pk']),
+            'hari_bayar' => (int)($isian['hari_bayar'] !== '' ? $isian['hari_bayar'] : $s['hari_bayar']),
+            'bank' => $isian['bank'] !== '' ? $isian['bank'] : $s['bank'], 'kota' => $isian['kota'] !== '' ? $isian['kota'] : $s['kota'],
+        ]);
+        kirim_pdf(render_pdf(sp_html($s), true, 'PREVIEW SP' . $s['sp_ke']), nama_file($s['nama'], $s['sp_ke'], true), $s['nomor']);
     }
 
     // ---------- preview ----------

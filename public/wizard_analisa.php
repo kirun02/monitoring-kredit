@@ -16,7 +16,6 @@ $rp = 'class="rp" inputmode="numeric" maxlength="19"';
   <div class="on">1. Data pokok</div><div>2. SLIK</div><div>3. Wawancara</div><div>4. Agunan</div><div>5. Penghasilan</div><div>6. Rekomendasi AO</div><div>7. Hasil</div>
 </div>
 <input type="hidden" id="csrf" value="<?= h(csrf_token()) ?>">
-<div class="kartu" id="daftar-box" hidden><h2>Analisa saya</h2><div id="daftar-list"></div></div>
 
 <section data-langkah="1">
   <div class="kartu"><h2>Produk &amp; permohonan</h2><div class="grid">
@@ -36,6 +35,12 @@ $rp = 'class="rp" inputmode="numeric" maxlength="19"';
   <p class="bantu" id="lokasi-pemohon-info">Boleh dikosongkan. Koordinat diambil dari posisi perangkat saat tombol diklik.</p></div>
   <div class="kartu"><h2>Kontak darurat</h2><div class="grid">
     <?php f('kontak-nama', 'Nama kontak darurat', 'maxlength="100"'); f('kontak-hubungan', 'Hubungan', 'maxlength="40"', false); f('kontak-hp', 'No. HP kontak darurat', 'inputmode="tel" maxlength="30"'); ?>
+  </div></div>
+  <div class="kartu"><h2>Data tambahan untuk nota usulan (opsional)</h2><div class="grid">
+    <?php f('tempat-lahir', 'Tempat lahir', 'maxlength="60"', false); ?>
+    <div><label for="tgl-lahir">Tanggal lahir</label><input id="tgl-lahir" type="date"></div>
+    <?php f('nama-usaha', 'Nama usaha', 'maxlength="100"', false); ?>
+    <div><label for="hubungan-bank">Hubungan dengan bank</label><select id="hubungan-bank"><option value="">- pilih -</option><option value="baru">Nasabah baru</option><option value="lama">Nasabah lama</option></select></div>
   </div></div>
 </section>
 
@@ -79,10 +84,24 @@ $rp = 'class="rp" inputmode="numeric" maxlength="19"';
     <?php f('piutang', 'Piutang', $rp, false); f('persediaan', 'Persediaan', $rp, false); f('asl', 'Kas, bank &amp; aset lancar lainnya', $rp, false);
           f('aset-tetap', 'Aset tetap (total)', $rp, false); f('kewajiban', 'Total kewajiban', $rp, false); f('ekuitas', 'Ekuitas (modal)', $rp, false); ?>
   </div><p class="bantu" id="neraca-info"></p></div>
+  <div class="kartu"><h2>Kebutuhan kredit (opsional)</h2><div class="grid">
+    <?php f('kebutuhan-modal', 'Kebutuhan modal total', $rp, false); f('dana-sendiri', 'Dana sendiri', $rp, false); ?>
+  </div><p class="bantu" id="kebutuhan-info"></p></div>
+  <div class="kartu"><h2>Rincian biaya rumah tangga (opsional)</h2>
+    <p class="bantu">Bila diisi, <b>Biaya hidup</b> di atas dihitung otomatis dari jumlah rincian ini.</p><div class="grid">
+    <?php f('rh-hp', 'Biaya HP', $rp, false); f('rh-listrik', 'Listrik', $rp, false); f('rh-makan', 'Makan sehari-hari', $rp, false); f('rh-pendidikan', 'Pendidikan', $rp, false);
+          f('rh-wifi', 'Wifi', $rp, false); f('rh-bbm', 'Transportasi (BBM)', $rp, false); f('rh-lain', 'Biaya lain-lain', $rp, false); ?>
+  </div></div>
   <div class="kartu"><h2>Perhitungan (perkiraan, hasil resmi dihitung server)</h2><table class="ringkas"><tbody id="hitung-ph"></tbody></table></div>
 </section>
 
 <section data-langkah="6" hidden>
+  <div class="kartu"><h2>Narasi untuk nota usulan (opsional)</h2>
+    <label for="aspek-usaha">Aspek usaha (sejarah, operasional, omzet, lokasi)</label><textarea id="aspek-usaha" rows="5" maxlength="2000" style="width:100%"></textarea>
+    <label for="aspek-keluarga">Aspek keluarga</label><textarea id="aspek-keluarga" rows="3" maxlength="2000" style="width:100%"></textarea>
+    <label for="trade-checking">Trade checking</label><textarea id="trade-checking" rows="3" maxlength="1500" style="width:100%"></textarea>
+    <div class="grid"><div><label for="usulan-provisi">Usulan provisi (%)</label><input id="usulan-provisi" type="number" min="0" max="100" step="any"></div>
+      <div><label for="usulan-admin">Usulan administrasi (%)</label><input id="usulan-admin" type="number" min="0" max="100" step="any"></div></div></div>
   <div class="kartu"><label for="rekom">Narasi rekomendasi AO *</label>
     <textarea id="rekom" rows="8" maxlength="3000" style="width:100%" placeholder="Kesimpulan AO berdasarkan wawancara, SLIK, agunan, dan kemampuan bayar."></textarea></div>
 </section>
@@ -99,5 +118,5 @@ $rp = 'class="rp" inputmode="numeric" maxlength="19"';
 <p class="galat" id="galat" role="alert"></p>
 <div class="aksi"><button type="button" id="kembali" hidden>Kembali</button><button type="button" class="utama" id="lanjut">Lanjut</button><button type="button" id="baru" hidden>Analisa baru</button></div>
 </div>
-<script src="assets/wizard_analisa.js?v=10"></script>
+<script src="assets/wizard_analisa.js?v=12"></script>
 <?php page_foot();

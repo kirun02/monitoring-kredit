@@ -38,6 +38,7 @@ return [
     'path_upload'       => '/api_monitoring/Upload_nominatif',
     'path_deposito'     => '/api_monitoring/deposito_api',
     'path_hapus_buku'   => '/api_monitoring/hapus_buku_api',
+    'path_histori'      => '/api_monitoring/Histori',
     'timeout'           => 30,
     'timeout_upload'    => 300,   // detik; tahap "selesai" membaca Excel dan bisa lama 
 ];

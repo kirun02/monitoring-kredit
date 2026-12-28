@@ -54,6 +54,9 @@ const AKTIF_KE_KODE = [
     'upload_deposito'   => 'web_upload_deposito',
     'upload_hapus_buku' => 'web_upload_hapus_buku',
     'hapus_buku'        => 'web_hapus_buku',
+    'setting_analisa'   => 'web_setting_analisa',
+    'tagihan'           => 'web_tagihan',
+    'histori'           => 'web_histori',
 ];
 
 function akses_kode_aktif(string $active): string

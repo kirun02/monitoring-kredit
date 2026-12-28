@@ -5,7 +5,7 @@
 require __DIR__ . '/lib.php';
 date_default_timezone_set('Asia/Jakarta');
 
-page_head('Lap. pickup tabungan', 'pickup');
+page_head('Lap. pickup tabungan', 'lappickup');
 ?>
 <link rel="stylesheet" href="https://cdn.datatables.net/1.13.11/css/jquery.dataTables.min.css">
 <style>

@@ -3,12 +3,13 @@
 require __DIR__ . '/lib.php';
 require_once __DIR__ . '/api/api_client.php';
 require_once __DIR__ . '/../vendor/autoload.php';
+require_once __DIR__ . '/cetak_nota.php';
 if (is_file(__DIR__ . '/foto_lib.php')) require_once __DIR__ . '/foto_lib.php';
 
 // Folder foto agunan. Isi bila foto tidak muncul (lihat foto_lib.php), contoh: 'D:/xampp/htdocs/monitoring-kredit/storage/foto'
 const CETAK_FOTO_DIR = '';
 
-$JUDUL = ['hasil' => 'Hasil Analisa Kredit', 'risiko' => 'Opini Main Risk', 'kepatuhan' => 'Opini Kepatuhan', 'keputusan' => 'Keputusan Komite Kredit'];
+$JUDUL = ['nota' => 'Nota Usulan Kredit', 'hasil' => 'Hasil Analisa Kredit', 'risiko' => 'Opini Main Risk', 'kepatuhan' => 'Opini Kepatuhan', 'keputusan' => 'Keputusan Komite Kredit'];
 $jenis = (string)($_GET['jenis'] ?? 'hasil');
 $id    = (int)($_GET['id'] ?? 0);
 $uid   = (int)((auth_user() ?? [])['id'] ?? 0);
@@ -46,7 +47,7 @@ if (trim((string)($kop['nama'] ?? '')) !== '') {
     $html .= '</td>' . ($logo ? '<td width="18%"></td>' : '') . '</tr></table>';
 }
 
-$html .= '<h2>' . $JUDUL[$jenis] . '</h2>' . $tabel([
+if ($jenis !== 'nota') $html .= '<h2>' . $JUDUL[$jenis] . '</h2>' . $tabel([
     ['Kode', $a['kode']], ['Pemohon', $a['nama']], ['AO', $a['ao'] ?? '-'], ['Produk', ($a['nm_skema'] ?? '') ?: $a['kd_skema']],
     ['Plafon', $rp($a['plafon'])], ['Tenor / bunga', $a['tenor'] . ' bulan / ' . round((float)$a['bunga'] / 12, 4) . '% per bulan'], ['Lokasi pemohon', ($a['latitude'] ?? '') !== '' ? $a['latitude'] . ', ' . $a['longitude'] : '-'], ['Kontak darurat', ($a['kontak_nama'] ?? '') !== '' ? $a['kontak_nama'] . (($a['kontak_hubungan'] ?? '') !== '' ? ' (' . $a['kontak_hubungan'] . ')' : '') . ' - ' . $a['kontak_hp'] : '-'], ['Status', strtoupper($a['status'])],
 ]);
@@ -54,7 +55,9 @@ $html .= '<h2>' . $JUDUL[$jenis] . '</h2>' . $tabel([
 $ttd = [];
 $lampiran = '';
 $gambar = [];
-if ($jenis === 'hasil') {
+if ($jenis === 'nota') {
+    $html .= nota_usulan_html($a);
+} elseif ($jenis === 'hasil') {
     $html .= '<h3>Hasil penilaian sistem</h3>' . $tabel(array_map(function ($x) { return [$x['status'], $x['nama_param'], $x['nilai'], $x['kriteria']]; }, $a['hasil_param'] ?? []), ['Status', 'Parameter', 'Nilai', 'Syarat']);
     $html .= '<h3>Rekomendasi AO</h3><p>' . $e($a['rekomendasi_ao'] ?? '-') . '</p>';
     $html .= '<h3>Wawancara</h3>' . $tabel(array_map(function ($k) { return [$k['aspek'], $k['parameter'], $k['jawaban'], (float)$k['nilai']]; }, $a['kualitatif'] ?? []), ['Aspek', 'Kriteria', 'Jawaban', 'Nilai']);
@@ -87,7 +90,7 @@ if ($jenis === 'hasil') {
     if ($P > 0 && $n > 0) {
         $anuitas = strpos($metode, 'anuitas') !== false; $bullet = $metode === 'bullet';
         $ang = $bullet ? $P * $i : ($anuitas && $i > 0 ? $P * $i / (1 - pow(1 + $i, -$n)) : $P / $n + $P * $i);   // bullet: bunga tetap per bulan
-        $ang = ceil(round($ang, 2) / 100) * 100;                         // dibulatkan ke atas per Rp100, seperti SPPK
+        $ang = ceil(round($ang, 2) / 1000) * 1000;                       // dibulatkan ke atas per Rp1.000, seperti SPPK
         $ib = $i;
         if (!$anuitas && !$bullet) {                                                 // bunga tagihan implisit (bisection)
             $lo = 0.0; $hi = 1.0;
@@ -173,7 +176,7 @@ if ($jenis === 'hasil') {
         $ttd = ['Pemutus' => $k['oleh'] ?? ''];
     }
 }
-if (!$ttd) { $html .= '<p>Belum ada data untuk dicetak.</p>'; }
+if (!$ttd && $jenis !== 'nota') { $html .= '<p>Belum ada data untuk dicetak.</p>'; }
 foreach ($ttd as $peran => $nama) $html .= '<p style="margin-top:30px;text-align:right">' . $e($peran) . '<br><br><br><br>( ' . $e($nama ?: '....................') . ' )</p>';
 
 $html .= $lampiran;

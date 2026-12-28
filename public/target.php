@@ -42,7 +42,7 @@ page_head('Target AO', 'target');
         var KOL  = ['target_os', 'target_realisasi', 'target_noa', 'target_penagihan', 'target_tabungan', 'noa_tabungan', 'target_deposito', 'noa_deposito'],
             LALU = ['lalu_os', 'lalu_realisasi', 'lalu_noa', 'lalu_penagihan', 'lalu_tabungan', 'lalu_noa_tabungan', 'lalu_deposito', 'lalu_noa_deposito'],
             fT = document.getElementById('fT'), tb = document.getElementById('tbT'), msgBox = document.getElementById('msg'),
-            nf = new Intl.NumberFormat('id-ID'), boleh = false, seq = 0;
+            nf = new Intl.NumberFormat('id-ID'), boleh = false, seq = 0, perAktif = '';
 
         function $(id) { return document.getElementById(id); }
         function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -71,8 +71,9 @@ page_head('Target AO', 'target');
                         '<td class="num">' + (r.noa_tabungan_sekarang == null ? '<span class="muted">–</span>' : nf.format(r.noa_tabungan_sekarang)) + '</td>' +
                         '<td class="num">' + (r.deposito_sekarang == null ? '<span class="muted">–</span>' : nf.format(r.deposito_sekarang)) + '</td>' +
                         '<td class="num">' + (r.noa_deposito_sekarang == null ? '<span class="muted">–</span>' : nf.format(r.noa_deposito_sekarang)) + '</td>';
-                KOL.forEach(function(k, i) { h += inp(k, r[k], r[LALU[i]]); });
-                return h + (boleh ? '<td><button type="button" class="btn simpan" disabled>Simpan</button></td>' : '<td></td>') + '</tr>';
+                var kantor = r.kode_ao === '00';   // hanya tampil, tanpa target
+                KOL.forEach(function(k, i) { h += kantor ? '<td class="num"><span class="muted">–</span></td>' : inp(k, r[k], r[LALU[i]]); });
+                return h + (boleh && !kantor ? '<td><button type="button" class="btn simpan" disabled>Simpan</button></td>' : '<td></td>') + '</tr>';
             }).join('') : '<tr><td colspan="16" class="muted">Tidak ada karyawan aktif dengan kode AO.</td></tr>';
         }
         function muat(per) {
@@ -82,6 +83,7 @@ page_head('Target AO', 'target');
                 if (ini !== seq) return;
                 boleh = !!d.boleh_ubah;
                 fT.elements.periode.value = d.periode;
+                perAktif = d.periode;
                 render(d.rows || []);
             }).catch(function(e) { if (ini === seq && e.message !== '401') { tb.innerHTML = '<tr><td colspan="16" class="muted">–</td></tr>'; msg(false, e.message); } });
         }
@@ -101,7 +103,7 @@ page_head('Target AO', 'target');
             var tr = b.closest('tr'), fd = new FormData();
             fd.set('_csrf', $('csrf').value);
             fd.set('ao', tr.getAttribute('data-ao'));
-            fd.set('periode', fT.elements.periode.value);
+            fd.set('periode', perAktif);
             Array.prototype.forEach.call(tr.querySelectorAll('.ti'), function(el) { fd.set(el.getAttribute('data-k'), el.value.replace(/\D+/g, '') || '0'); });
             b.disabled = true; b.textContent = 'Menyimpan…';
             jfetch('api/api_target.php?aksi=simpan', { method: 'POST', body: fd })
@@ -111,9 +113,9 @@ page_head('Target AO', 'target');
 
         $('btnSalin').addEventListener('click', function() {
             if (!confirm('Salin target bulan lalu ke periode ini? Target yang sudah terisi tidak ditimpa.')) return;
-            var fd = new FormData(); fd.set('_csrf', $('csrf').value); fd.set('periode', fT.elements.periode.value);
+            var fd = new FormData(); fd.set('_csrf', $('csrf').value); fd.set('periode', perAktif);
             jfetch('api/api_target.php?aksi=salin', { method: 'POST', body: fd })
-                .then(function(d) { msg(true, d.message || 'Selesai.'); muat(fT.elements.periode.value); })
+                .then(function(d) { msg(true, d.message || 'Selesai.'); muat(perAktif); })
                 .catch(function(err) { if (err.message !== '401') msg(false, err.message); });
         });
         fT.addEventListener('submit', function(e) { e.preventDefault(); muat(fT.elements.periode.value); });

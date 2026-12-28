@@ -256,7 +256,9 @@ page_head('Pencapaian target', 'laptarget');
 
         function tampil(d) {
             var rows = d.rows || [];
-            $('sub').textContent = 'Periode ' + bulan(d.periode) + ', posisi data ' + tgl(d.tgl_posisi) + '. Target diisi di menu Target.';
+            $('sub').textContent = 'Periode ' + bulan(d.periode) + ', posisi data kredit ' + tgl(d.tgl_posisi) +
+                (d.tgl_tabungan ? ', tabungan diperbarui ' + tgl(d.tgl_tabungan) : '') +
+                (d.tgl_deposito ? ', deposito diperbarui ' + tgl(d.tgl_deposito) : '') + '. Target diisi di menu Target.';
             tampilKredit(rows);
             tampilSimpanan(rows);
             gambar(rows);

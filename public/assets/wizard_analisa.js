@@ -52,6 +52,20 @@
   }
   $('lokasi-pemohon').addEventListener('click', () => ambilLokasi($('latitude'), $('longitude'), $('lokasi-pemohon-info')));
 
+  // rincian biaya rumah tangga menentukan total Biaya hidup; kebutuhan kredit = modal - dana sendiri
+  const RH = ['hp', 'listrik', 'makan', 'pendidikan', 'wifi', 'bbm', 'lain'];
+  function syncHidup() {
+    const s = RH.reduce((t, k) => t + angka('rh-' + k), 0);
+    if (s > 0) { setRp('hidup', s); $('hidup').readOnly = true; } else $('hidup').readOnly = false;
+    tabelPenghasilan();
+  }
+  function infoKebutuhan() {
+    const m = angka('kebutuhan-modal'), d = angka('dana-sendiri');
+    $('kebutuhan-info').textContent = m ? `Kekurangan kebutuhan kredit: ${rp(Math.max(m - d, 0))} (plafon pengajuan ${rp(angka('plafon'))})` : '';
+  }
+  RH.forEach(k => $('rh-' + k).addEventListener('input', syncHidup));
+  ['kebutuhan-modal', 'dana-sendiri', 'plafon'].forEach(k => $(k).addEventListener('input', infoKebutuhan));
+
   // produk CBS mengunci metode bunga
   const METODE_CBS = { berjangka_tetap: 'bullet', angsuran_efektif: 'anuitas' };
   $('produk-cbs').addEventListener('change', () => { $('metode').value = METODE_CBS[$('produk-cbs').value] || ''; });
@@ -202,6 +216,42 @@
     input.addEventListener('change', () => { unggah([...input.files]); input.value = ''; });
     return el('div', { style: 'grid-column:1/-1' }, kotak, input, info, thumbs);
   }
+  const PEN_ANGKA = [['luas_tanah', 'Luas tanah (m²)'], ['pasar_tanah', 'Harga pasar tanah (Rp/m²)'], ['njop_tanah', 'NJOP tanah (Rp/m²)'],
+                     ['luas_bangunan', 'Luas bangunan (m²)'], ['pasar_bangunan', 'Harga pasar bangunan (Rp/m²)'], ['njop_bangunan', 'NJOP bangunan (Rp/m²)']];
+  const PEN_TEKS = [['bentuk_tanah', 'Bentuk tanah'], ['bentuk_bangunan', 'Bentuk bangunan'], ['penggunaan', 'Digunakan sebagai'], ['penghuni', 'Penghuni saat ini'], ['konstruksi', 'Konstruksi'],
+                    ['dinding', 'Dinding'], ['atap', 'Atap'], ['lantai', 'Lantai'], ['rangka', 'Rangka'], ['plafon', 'Plafon'], ['listrik', 'Listrik'], ['air', 'Air'], ['gas', 'Gas'],
+                    ['batas_depan', 'Batas depan'], ['batas_belakang', 'Batas belakang'], ['batas_kiri', 'Batas kiri'], ['batas_kanan', 'Batas kanan'],
+                    ['market_value', 'Market value agunan'], ['kesimpulan', 'Kesimpulan dan saran']];
+  // penilaian jaminan: hanya untuk jenis yang diaktifkan di Setting agunan. Hasil resmi dihitung server (di sini hanya perkiraan).
+  function panelPenilaian(f, v) {
+    const p = v.penilaian || {}, ip = {};
+    const kotak = el('div', { className: 'grid' });
+    [...PEN_ANGKA, ...PEN_TEKS].forEach(([k, label]) => {
+      const angkaIn = PEN_ANGKA.some(x => x[0] === k);
+      ip[k] = angkaIn ? el('input', { type: 'number', min: 0, step: 'any', value: p[k] || '' }) : el('input', { maxLength: k === 'kesimpulan' ? 600 : k === 'market_value' ? 400 : 120, value: p[k] || '' });
+      kotak.append(el('div', {}, el('label', { textContent: label }), ip[k]));
+    });
+    const info = el('p', { className: 'bantu' });
+    const panel = el('details', {}, el('summary', { textContent: 'Penilaian jaminan (tanah dan bangunan)' }), kotak, info);
+    panel.style.gridColumn = '1 / -1';
+    const jn = () => master.jenis_agunan.find(j => j.kode === f.jenis.value);
+    const aktif = () => !!jn() && B(jn().pakai_taksasi);
+    const val = k => Number(ip[k].value) || 0;
+    function hitung() {
+      panel.hidden = !aktif(); if (!aktif()) { f.nilai.readOnly = false; return; }
+      const pct = Number(jn().pasar_pct) || 90, sm = Number(jn().safety_margin_pct) || 0;
+      const h = (l, ps, nj) => Math.floor(l * (ps + ps * pct / 100 + nj) / 3);
+      const t = h(val('luas_tanah'), val('pasar_tanah'), val('njop_tanah')), b = h(val('luas_bangunan'), val('pasar_bangunan'), val('njop_bangunan'));
+      info.textContent = t + b > 0 ? `Taksasi ${rp(t + b)} (tanah ${rp(t)} + bangunan ${rp(b)}), rata-rata harga pasar, ${pct}% harga pasar, dan NJOP. Lending limit ${rp(Math.floor((t + b) * sm / 100))} (${sm}%). Nilai agunan terisi otomatis.` : `Isi luas dan harga untuk menghitung nilai agunan otomatis (pasar, ${pct}% pasar, NJOP). Boleh dikosongkan dan nilai diketik langsung.`;
+      f.nilai.readOnly = t + b > 0; if (t + b > 0) { setRpEl(f.nilai, t + b); totalAgunan(); }
+    }
+    Object.values(ip).forEach(i => i.addEventListener('input', hitung)); f.jenis.addEventListener('change', hitung);
+    if (terkunci()) Object.values(ip).forEach(i => i.disabled = true);
+    panel._ambil = () => aktif() ? Object.fromEntries(Object.entries(ip).map(([k, i]) => [k, i.value.trim()])) : null;
+    setTimeout(hitung, 0);
+    return panel;
+  }
+
   function tambahAgunan(v = {}) {
     const sel = (opsi, nilai) => { const s = el('select', {}, el('option', { value: '', textContent: '- Pilih -' }), ...opsi.map(o => el('option', { value: o.v, textContent: o.t }))); s.value = nilai || ''; return s; };
     const teks = (ph, nilai, maks) => el('input', { placeholder: ph, value: nilai || '', maxLength: maks });
@@ -220,6 +270,7 @@
     const baris = el('div', { className: 'grid agunan-baris' }, ...Object.values(f), lokasi, info, hapus);
     baris.dataset.id = v.id || '';
     baris._f = f;
+    const pnl = panelPenilaian(f, v); baris._pen = pnl._ambil; baris.append(pnl);
     baris.append(zonaFoto(baris, v));
     if (terkunci()) Object.values(f).forEach(x => x.disabled = true);
     f.nilai.addEventListener('input', totalAgunan);
@@ -230,7 +281,7 @@
   const setRpEl = (e, v) => { const n = Number(v) || 0; e.value = n ? n.toLocaleString('id-ID') : ''; };
   const barisAgunan = () => [...document.querySelectorAll('.agunan-baris')].map(b => ({
     id: Number(b.dataset.id) || 0, jenis: b._f.jenis.value, bukti_milik: b._f.bukti_milik.value, nomor_agunan: b._f.nomor_agunan.value, nama_pemilik: b._f.nama_pemilik.value,
-    lokasi: b._f.lokasi.value, nilai: Number(b._f.nilai.value.replace(/\D/g, '')) || 0, kepemilikan: b._f.kepemilikan.value, jenis_ikat: b._f.jenis_ikat.value, asuransi: b._f.asuransi.value, latitude: b._f.latitude.value.trim(), longitude: b._f.longitude.value.trim() }));
+    lokasi: b._f.lokasi.value, nilai: Number(b._f.nilai.value.replace(/\D/g, '')) || 0, kepemilikan: b._f.kepemilikan.value, jenis_ikat: b._f.jenis_ikat.value, asuransi: b._f.asuransi.value, latitude: b._f.latitude.value.trim(), longitude: b._f.longitude.value.trim(), penilaian: b._pen ? b._pen() : null }));
   const kosong = a => !a.jenis && !a.nilai && !a.nomor_agunan && !a.nama_pemilik && !a.lokasi && !a.bukti_milik;
   function totalAgunan() { const t = barisAgunan().reduce((s, a) => s + a.nilai, 0); $('agunan-total').textContent = t.toLocaleString('id-ID'); return t; }
   $('agunan-tambah').addEventListener('click', () => tambahAgunan());
@@ -289,13 +340,15 @@
   function payload(l) {
     if (l === 1) return { nik: $('nik').value.trim(), nama: $('nama').value.trim(), hp: $('hp').value.trim(), pekerjaan: $('pekerjaan').value.trim(), alamat: $('alamat').value.trim(),
       tujuan: $('tujuan').value.trim(), plafon: angka('plafon'), tenor: num('tenor'), bunga: Math.round(num('bunga') * 12 * 10000) / 10000, metode: $('metode').value, produk_cbs: $('produk-cbs').value,
-      latitude: $('latitude').value.trim(), longitude: $('longitude').value.trim(), kontak_nama: $('kontak-nama').value.trim(), kontak_hubungan: $('kontak-hubungan').value.trim(), kontak_hp: $('kontak-hp').value.trim() };
+      latitude: $('latitude').value.trim(), longitude: $('longitude').value.trim(), kontak_nama: $('kontak-nama').value.trim(), kontak_hubungan: $('kontak-hubungan').value.trim(), kontak_hp: $('kontak-hp').value.trim(),
+      nota: { tempat_lahir: $('tempat-lahir').value.trim(), tgl_lahir: $('tgl-lahir').value, nama_usaha: $('nama-usaha').value.trim(), hubungan_bank: $('hubungan-bank').value } };
     if (l === 2) { hitungTotalSlik(); return slik ? { ada: true, file: slik.file, nomor_laporan: slik.nomor_laporan, posisi_data: slik.posisi_data, fasilitas: slik.fasilitas, terjelek: slik.terjelek } : { ada: false }; }
     if (l === 3) return { jawaban: [...document.querySelectorAll('#kualitas select')].map(s => ({ id_set_kualitatif: Number(s.dataset.id), id_narasi: Number(s.value) })) };
     if (l === 4) return { agunan: barisAgunan().filter(a => !kosong(a)) };
     if (l === 5) return { omset: angka('omset'), hpp_persen: num('hpp'), penghasilan_lain: angka('lain'), biaya_hidup: angka('hidup'), biaya_lain: angka('biaya-lain'),
-      piutang: angka('piutang'), persediaan: angka('persediaan'), aset_lancar_lain: angka('asl'), aset_tetap: angka('aset-tetap'), total_kewajiban: angka('kewajiban'), ekuitas: angka('ekuitas') };
-    if (l === 6) return { rekomendasi: $('rekom').value.trim() };
+      piutang: angka('piutang'), persediaan: angka('persediaan'), aset_lancar_lain: angka('asl'), aset_tetap: angka('aset-tetap'), total_kewajiban: angka('kewajiban'), ekuitas: angka('ekuitas'),
+      nota: { kebutuhan_modal: angka('kebutuhan-modal'), dana_sendiri: angka('dana-sendiri'), rincian_hidup: Object.fromEntries(RH.map(k => [k, angka('rh-' + k)])) } };
+    if (l === 6) return { rekomendasi: $('rekom').value.trim(), nota: { aspek_usaha: $('aspek-usaha').value.trim(), aspek_keluarga: $('aspek-keluarga').value.trim(), trade_checking: $('trade-checking').value.trim(), usulan_provisi: $('usulan-provisi').value, usulan_admin: $('usulan-admin').value } };
   }
   async function simpanLangkah(l) {
     if (l === 1 && !analisaId) {
@@ -339,7 +392,7 @@
     lanjut.textContent = langkah === 7 ? 'Simpan & finalkan analisa' : (terkunci() ? 'Berikutnya' : 'Simpan & lanjut');
   }
   function tampil(n) {
-    langkah = n; galat.textContent = ''; $('daftar-box').hidden = n !== 1 || !!analisaId;
+    langkah = n; galat.textContent = '';
     seksi.forEach((s, i) => s.hidden = i !== n - 1); tanda.forEach((t, i) => t.classList.toggle('on', i === n - 1));
     if (n === 3 && !kriteriaMuat) muatKriteria();
     if (n === 4 && !document.querySelector('.agunan-baris') && !terkunci()) tambahAgunan();
@@ -392,21 +445,16 @@
       [['omset', a.omset], ['lain', a.penghasilan_lain], ['hidup', a.biaya_hidup], ['biaya-lain', a.biaya_lain], ['piutang', a.piutang], ['persediaan', a.persediaan], ['asl', a.aset_lancar_lain],
        ['aset-tetap', a.aset_tetap], ['kewajiban', a.total_kewajiban], ['ekuitas', a.ekuitas]].forEach(([id, v]) => setRp(id, v));
       $('hpp').value = Number(a.hpp_persen) || 0; $('rekom').value = a.rekomendasi_ao || '';
+      const n = a.nota || {};
+      $('tempat-lahir').value = n.tempat_lahir || ''; $('tgl-lahir').value = n.tgl_lahir || ''; $('nama-usaha').value = n.nama_usaha || ''; $('hubungan-bank').value = n.hubungan_bank || '';
+      setRp('kebutuhan-modal', n.kebutuhan_modal); setRp('dana-sendiri', n.dana_sendiri); RH.forEach(k => setRp('rh-' + k, (n.rincian_hidup || {})[k]));
+      $('aspek-usaha').value = n.aspek_usaha || ''; $('aspek-keluarga').value = n.aspek_keluarga || ''; $('trade-checking').value = n.trade_checking || '';
+      $('usulan-provisi').value = n.usulan_provisi ?? ''; $('usulan-admin').value = n.usulan_admin ?? '';
+      syncHidup(); infoKebutuhan();
       if (terkunci()) kunciTampilan();
       tampil(terkunci() ? 7 : Math.min(7, (Number(a.langkah_selesai) || 0) + 1));
     } catch (x) { galat.textContent = pesan(x); }
   }
-  async function muatDaftar() {
-    try {
-      const rows = (await minta('daftar', { milik: true })).rows || [];
-      if (!rows.length) return;
-      $('daftar-list').replaceChildren(...rows.slice(0, 10).map(r => el('div', {},
-        el('span', { textContent: `${r.kode} · ${r.nama} · ${r.status}${r.status === 'diajukan' ? ' (langkah ' + r.langkah_selesai + ')' : ''} ` }),
-        el('button', { type: 'button', textContent: r.status === 'diajukan' ? 'Lanjutkan' : 'Lihat', onclick: () => bukaAnalisa(r.id) }))));
-      $('daftar-box').hidden = false;
-    } catch (x) { /* daftar tidak wajib */ }
-  }
-
   // ---------- mulai ----------
   (async () => {
     try {
@@ -414,6 +462,6 @@
       $('produk').replaceChildren(el('option', { value: '', textContent: 'Pilih' }), ...master.produk.map(p => el('option', { value: p.kd_skema, textContent: `${p.kd_skema} - ${p.nm_skema}` })));
     } catch (x) { $('produk').replaceChildren(el('option', { value: '', textContent: 'Gagal memuat produk, muat ulang halaman' })); galat.textContent = pesan(x); }
     const idAwal = Number(new URLSearchParams(location.search).get('id')) || 0;
-    if (idAwal) await bukaAnalisa(idAwal); else muatDaftar();
+    if (idAwal) await bukaAnalisa(idAwal);
   })();
 })();

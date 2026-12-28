@@ -42,6 +42,7 @@ page_head('Tagihan AO', 'tagihan');
         <a class="bg-btn bg-prev" id="lihatPdf" href="#" target="_blank" rel="noopener" aria-disabled="true" title="Lihat PDF di tab baru"><svg class="ic" aria-hidden="true"><use href="assets/ikon.svg#i-cari"/></svg>Preview</a>
         <a class="bg-btn bg-xls" id="unduhXlsx" href="#" aria-disabled="true" title="Unduh Excel"><svg class="ic" aria-hidden="true"><use href="assets/ikon.svg#i-xls"/></svg>Excel</a>
         <a class="bg-btn bg-xls" id="unduhXlsx2" href="#" aria-disabled="true" title="Unduh Excel versi 2 (lembar Ringkasan + Rincian)"><svg class="ic" aria-hidden="true"><use href="assets/ikon.svg#i-xls"/></svg>Excel v2</a>
+        <a class="bg-btn bg-prev" id="cetakAngsuran" href="#" target="_blank" rel="noopener" aria-disabled="true" title="Cetak Daftar Angsuran Pinjaman"><svg class="ic" aria-hidden="true"><use href="assets/ikon.svg#i-pdf"/></svg>Daftar Angsuran</a>
         <a class="bg-btn bg-pdf" id="unduhPdf" href="#" aria-disabled="true" title="Unduh PDF"><svg class="ic" aria-hidden="true"><use href="assets/ikon.svg#i-pdf"/></svg>PDF</a>
     </div>
 </form>
@@ -108,7 +109,7 @@ page_head('Tagihan AO', 'tagihan');
 
         $.fn.dataTable.ext.errMode = 'none';
         var table = $('#tblTg').DataTable({
-            data: [], order: [], pageLength: 25, createdRow: function(row, data) { if (data.lunas) row.classList.add('lunas'); }, lengthMenu: [25, 50, 100, 250], language: window.DT_ID,
+            data: [], order: [], pageLength: 10, createdRow: function(row, data) { if (data.lunas) row.classList.add('lunas'); }, lengthMenu: [10, 25, 50, 100, 250], language: window.DT_ID,
             columns: [
                 { data: 'nama', render: function(d, t, r) {
                     if (t !== 'display') return (r.nama + ' ' + r.norek + ' ' + r.alamat).trim();
@@ -151,7 +152,7 @@ page_head('Tagihan AO', 'tagihan');
 
         // tombol cetak (Preview, Excel, Excel v2, PDF) memakai isian formulir SAAT DIKLIK, bukan hasil Tampilkan yang terakhir,
         // supaya tanggal yang baru diketik ikut terbawa walau Tampilkan belum diklik
-        ['lihatPdf', 'unduhXlsx', 'unduhXlsx2', 'unduhPdf'].forEach(function (id) {
+        ['lihatPdf', 'unduhXlsx', 'unduhXlsx2', 'unduhPdf', 'cetakAngsuran'].forEach(function (id) {
             $$(id).addEventListener('click', function () {
                 if (this.getAttribute('aria-disabled') === 'true') return;
                 var u = new URL(this.href, location.href);
@@ -164,7 +165,7 @@ page_head('Tagihan AO', 'tagihan');
         function muat() {
             var ini = ++seq;
             msg(true, ''); btn.disabled = true; btn.textContent = 'Memuat…';
-            atur($$('lihatPdf'), ''); atur($$('unduhXlsx'), ''); atur($$('unduhXlsx2'), ''); atur($$('unduhPdf'), '');
+            atur($$('lihatPdf'), ''); atur($$('unduhXlsx'), ''); atur($$('unduhXlsx2'), ''); atur($$('unduhPdf'), ''); atur($$('cetakAngsuran'), '');
             fetch('api/api_tagihan.php?' + query().toString(), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
                 .then(function(r) {
                     if (r.status === 401) { location.href = 'login.php'; throw new Error(401); }
@@ -217,6 +218,7 @@ page_head('Tagihan AO', 'tagihan');
             atur($$('unduhXlsx'), u + '&format=xlsx');
             atur($$('unduhXlsx2'), 'api/export_tagihan_v2.php?' + p.toString());
             atur($$('unduhPdf'), u + '&format=pdf&unduh=1');
+            atur($$('cetakAngsuran'), 'cetak_angsuran.php?' + p.toString());
         }
 
         // geser rentang tanggal pinjam satu "minggu" (selebar rentang yang sedang dipilih), dalam bulan yang sama
