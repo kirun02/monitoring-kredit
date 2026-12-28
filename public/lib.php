@@ -14,7 +14,7 @@ function h($v): string { return htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8'
 function flash(string $cat, string $msg): void { $_SESSION['flash'][] = [$cat, $msg]; }
 function redirect(string $to) { header('Location: ' . $to); exit; }
 
-// ---------- tracker lokasi AO: hanya akun ber-kode_ao; script dimuat di semua halaman (assets/tracker.js) ----------
+// ---------- tracker lokasi AO: hanya role AO yang ber-kode_ao; script dimuat di semua halaman (assets/tracker.js) ----------
 const TRACKER_INTERVAL_DETIK = 900;            // kirim lokasi tiap 15 menit
 const TRACKER_JAM_AWAL       = 6;               // jam kerja (WIB), awal termasuk, akhir tidak
 const TRACKER_JAM_AKHIR      = 20;
@@ -25,7 +25,7 @@ const TRACKER_HANYA_MOBILE   = true;            // true: PC/laptop tidak dilacak
 function tracker_script_html(): string {
     if (defined('PUBLIC_PAGE')) return '';
     $u = $_SESSION['user'] ?? null;
-    if (!is_array($u) || trim((string)($u['kode_ao'] ?? '')) === '') return '';
+    if (!is_array($u) || !auth_kena_tracking($u)) return '';
     return '<script src="assets/tracker.js?v=1" defer data-url="api/api_tracking.php" data-csrf="' . h(csrf_token()) . '"'
          . ' data-uid="' . h((string)($u['id'] ?? '')) . '" data-interval="' . TRACKER_INTERVAL_DETIK . '"'
          . ' data-jam="' . TRACKER_JAM_AWAL . '-' . TRACKER_JAM_AKHIR . '" data-hari="' . implode(',', TRACKER_HARI) . '"'

@@ -2,7 +2,7 @@
 /**
  * Proxy "Tracker lokasi AO" untuk Lokasi_ao.php (API). Letak: folder api/. TIDAK menyentuh database: lewat API (terenkripsi).
  *
- *   POST lat, lng, accuracy (+ _csrf)  -> {ok:true, waktu}     hanya untuk akun yang kode_ao-nya terisi
+ *   POST lat, lng, accuracy (+ _csrf)  -> {ok:true, waktu}     hanya untuk akun role AO yang kode_ao-nya terisi
  *
  * Catatan:
  *  - id_user dan kode_ao SELALU dari sesi login. API memeriksa ulang kode_ao dan status aktif di app_user.
@@ -27,7 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') trk_keluar(['ok' => false, 'msg' => '
 
 $u      = (array)(auth_user() ?? []);
 $idUser = (int)($u['id'] ?? 0);
-if ($idUser < 1 || trim((string)($u['kode_ao'] ?? '')) === '') {
+$role   = strtolower(trim((string)($u['staff'] ?? '')));   // admin | pimpinan | ao | ...
+if ($idUser < 1 || $role !== 'ao' || trim((string)($u['kode_ao'] ?? '')) === '') {
     trk_keluar(['ok' => false, 'msg' => 'Pelacakan lokasi hanya untuk akun AO.'], 403);
 }
 

@@ -38,6 +38,7 @@ const AKTIF_KE_KODE = [
     'upload_tabungan'   => 'web_upload_tabungan',
     'pickup'            => 'web_pickup',
     'lappickup'         => 'web_lap_pickup',
+    'nomtab'            => 'web_nom_tabungan',
     'tabara'            => 'web_tabara',
     'tanaru'            => 'web_tanaru',
     'sijangkung'        => 'web_sijangkung',
@@ -57,6 +58,10 @@ const AKTIF_KE_KODE = [
     'setting_analisa'   => 'web_setting_analisa',
     'tagihan'           => 'web_tagihan',
     'histori'           => 'web_histori',
+    'neraca'            => 'web_neraca',
+    'upload_neraca'     => 'web_upload_neraca',
+    'neraca_banding'    => 'web_neraca_banding',
+    'kpmm'              => 'web_kpmm',
 ];
 
 function akses_kode_aktif(string $active): string

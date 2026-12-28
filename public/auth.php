@@ -9,7 +9,7 @@
 const AUTH_STAFF_BOLEH = [];
 
 const AUTH_IDLE_DETIK  = 1800;    // keluar otomatis bila 30 menit tidak aktif
-const AUTH_IDLE_TRACKER_DETIK = 2700;   // akun ber-kode_ao (tracker lokasi kirim tiap 30 menit): jangan dianggap idle di antara dua kiriman
+const AUTH_IDLE_TRACKER_DETIK = 2700;   // akun AO yang dilacak (tracker lokasi kirim tiap 30 menit): jangan dianggap idle di antara dua kiriman
 const AUTH_MAKS_DETIK  = 28800;   // dan paling lama 8 jam sejak login
 const AUTH_COBA_USER   = 5;       // salah password 5x untuk satu username -> kunci sementara
 const AUTH_COBA_IP     = 50;      // batas lebih longgar per IP (di balik tunnel, IP bisa sama untuk semua)
@@ -61,10 +61,16 @@ function auth_destroy(): void
     }
 }
 
-/** Batas idle (detik): akun ber-kode_ao memakai batas lebih longgar karena tracker lokasi mengirim tiap 30 menit. */
+/** Yang dilacak lokasinya: role AO yang kode_ao-nya terisi (pimpinan juga bisa punya kode_ao, tapi tidak dilacak). */
+function auth_kena_tracking(array $u): bool
+{
+    return strtolower(trim((string)($u['staff'] ?? ''))) === 'ao' && trim((string)($u['kode_ao'] ?? '')) !== '';
+}
+
+/** Batas idle (detik): akun AO yang dilacak memakai batas lebih longgar karena tracker lokasi mengirim tiap 30 menit. */
 function auth_idle_batas(array $u): int
 {
-    return trim((string)($u['kode_ao'] ?? '')) !== '' ? AUTH_IDLE_TRACKER_DETIK : AUTH_IDLE_DETIK;
+    return auth_kena_tracking($u) ? AUTH_IDLE_TRACKER_DETIK : AUTH_IDLE_DETIK;
 }
 
 /** Pengguna yang sedang login, atau null (sesi habis/tidak cocok dibersihkan di sini). */
